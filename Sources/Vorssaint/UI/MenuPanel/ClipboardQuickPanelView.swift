@@ -127,8 +127,12 @@ struct ClipboardQuickPanelView: View {
                 pinboardTabs
                 newPinboardButton
             }
-            .padding(.horizontal, 40)
+            // The sync status takes the free left end, the menu the right;
+            // the same room stays free at both, so the tabs keep the middle.
+            .padding(.horizontal, 170)
             HStack {
+                ClipboardSyncStatusView()
+                    .frame(maxWidth: 150, alignment: .leading)
                 Spacer(minLength: 0)
                 shelfMenu
             }
