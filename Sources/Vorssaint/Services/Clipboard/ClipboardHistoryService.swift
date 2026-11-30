@@ -537,6 +537,15 @@ final class ClipboardHistoryService: ObservableObject {
         UserDefaults.standard.set(ClipboardPinboard.encodedList(pinboards), forKey: DefaultsKey.clipboardPinboards)
     }
 
+    /// Names an entry, or removes its name with an empty title.
+    func setTitle(_ title: String, for entry: ClipboardHistoryEntry) {
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
+        let sanitized = ClipboardHistoryEditing.sanitizedTitle(title)
+        guard entries[index].title != sanitized else { return }
+        entries[index].title = sanitized
+        save()
+    }
+
     var selectedQuickEntryID: UUID? {
         selectedQuickEntry?.id
     }

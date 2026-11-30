@@ -791,6 +791,17 @@ enum ClipboardFeatureTests {
                 && ClipboardEntryDrag.fileDraggingItems(
                     for: ClipboardHistoryEntry(text: "", kind: .files, filePaths: ["/bin/ls"]), at: .zero).isEmpty,
                "a card of several files drags each of them; a single file keeps the ordinary drag")
+        // What the user gave an entry is theirs, so a copy taken again keeps it.
+        var named = ClipboardHistoryEntry(text: "Named", pinnedAt: Date())
+        named.title = "Invoice"
+        let recopied = ClipboardHistoryEditing.keepingUserChoices(
+            of: named, in: ClipboardHistoryEntry(id: named.id, text: "Named", pinnedAt: named.pinnedAt))
+        suite.expect(recopied.title == "Invoice", "a copy taken again keeps its name")
+        suite.expect(ClipboardHistoryEditing.sanitizedTitle("   ") == nil
+                && ClipboardHistoryEditing.sanitizedTitle(String(repeating: "t", count: 90))?.count
+                    == ClipboardHistoryEditing.titleLimit
+                && named.searchableText(imageLabel: "Image").hasPrefix("Invoice "),
+               "a card's name is trimmed, capped, removable and found by the search")
         // A card shows a link only for an entry that is one web address.
         suite.expect(ClipboardHistoryEntry(text: "  https://example.com/home  ").linkURL?.host == "example.com"
                 && ClipboardHistoryEntry(text: "http://example.com/a?b=c").linkURL != nil,
@@ -1473,6 +1484,8 @@ enum ClipboardFeatureTests {
                             .allSatisfy { !$0.isEmpty }
                    && String(format: clipboardStrings.pinboardDefaultNameFormat, 3).contains("3"),
                    "\(language.rawValue) clipboard groups are localized")
+            suite.expect(!clipboardStrings.itemTitleLabel.isEmpty && !clipboardStrings.rename.isEmpty,
+                   "\(language.rawValue) clipboard card names are localized")
             suite.expect(!clipboardStrings.showSourceAppIconsInList.isEmpty
                          && (language == .enUS || clipboardStrings.showSourceAppIconsInList
                              != FeatureStrings.clipboard(.enUS).showSourceAppIconsInList),
