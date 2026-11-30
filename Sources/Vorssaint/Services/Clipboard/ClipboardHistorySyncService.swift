@@ -25,13 +25,6 @@ final class ClipboardHistorySyncService: ObservableObject {
     /// True while this Mac reads the folder or writes its file.
     @Published private(set) var isSyncing = false
 
-    /// What this Mac remembers between launches: its deletions and pin
-    /// changes, plus those adopted from the other Macs.
-    private struct State: Codable, Equatable {
-        var deleted: [String: Date] = [:]
-        var pinChanges: [String: Date] = [:]
-    }
-
     /// What decides which remote entries fit here; a change merges again.
     private struct Signature: Equatable {
         let policy: ClipboardHistorySyncPolicy
@@ -45,12 +38,13 @@ final class ClipboardHistorySyncService: ObservableObject {
     private var running = false
     private var device: String?
     private var folder: ClipboardHistorySyncFolder?
-    private var state = State()
+    private var state = ClipboardHistorySyncState()
     private var stateLoaded = false
     private var timer: Timer?
     private var watcher: DispatchSourceFileSystemObject?
     private var watchedURL: URL?
     private var defaultsObserver: NSObjectProtocol?
+    private var accountObserver: NSObjectProtocol?
     private var signature: Signature?
     private var publishScheduled = false
     private var publishPending = false
@@ -81,7 +75,29 @@ final class ClipboardHistorySyncService: ObservableObject {
     }
 
     func syncWithPreferences() {
-        wanted ? start() : stop()
+        if wanted {
+            start()
+            return
+        }
+        stop()
+        // Turning sync off promised to take this Mac's file out of iCloud
+        // Drive; a removal that could not run then runs now, in its account.
+        guard !UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistorySyncEnabled) else { return }
+        loadState()
+        removeThisMac()
+    }
+
+    /// The Apple Account iCloud is signed in to now, or nil without one.
+    static func signedInAccount() -> String? {
+        (FileManager.default.ubiquityIdentityToken as? Data).map { ClipboardHistorySync.accountIdentifier(token: $0) }
+    }
+
+    /// True while the account signed in is the one sync works with. The
+    /// folder has the same path in every account, so each read and write
+    /// asks first.
+    private var accountMatches: Bool {
+        guard let account = state.account else { return false }
+        return Self.signedInAccount() == account
     }
 
     /// Looks for the other Macs' changes and publishes this Mac's at once,
@@ -99,18 +115,32 @@ final class ClipboardHistorySyncService: ObservableObject {
     }
 
     /// The settings switch. Turning it off also takes this Mac's copy out of
-    /// iCloud Drive; the other Macs keep what they already received.
+    /// the iCloud Drive of the account sync worked with; the other Macs keep
+    /// what they already received.
     func setEnabled(_ enabled: Bool) {
         if enabled {
             syncWithPreferences()
             return
         }
         stop()
-        state = State()
+        loadState()
+        // Sync turned on by a build that did not record its account wrote
+        // into the one signed in now, so that one owes the removal.
+        if state.account == nil { state.account = Self.signedInAccount() }
+        state.turnOff()
         saveState()
-        guard let device = device ?? Self.deviceIdentifier() else { return }
+        removeThisMac()
+    }
+
+    /// Takes this Mac's file out of iCloud Drive when the account signed in
+    /// now owes that removal. Another account keeps its folder as it is, and
+    /// the removal waits for a launch with the right one signed in.
+    private func removeThisMac() {
+        guard !running, let account = Self.signedInAccount(), state.owesRemoval(in: account),
+              let device = device ?? Self.deviceIdentifier() else { return }
         queue.async { [weak self] in
-            guard let self, let folder = ClipboardHistorySyncFolder.inICloudDrive() else { return }
+            guard let self, let folder = ClipboardHistorySyncFolder.inICloudDrive(),
+                  Self.signedInAccount() == account else { return }
             folder.removeDeviceFile(device)
             // Pictures another Mac may still name stay for that Mac's own
             // sweep when its file cannot be read right now.
@@ -120,6 +150,10 @@ final class ClipboardHistorySyncService: ObservableObject {
             }
             self.cache = [:]
             self.lastWritten = nil
+            DispatchQueue.main.async {
+                self.state.removed(from: account)
+                self.saveState()
+            }
         }
     }
 
@@ -177,6 +211,26 @@ final class ClipboardHistorySyncService: ObservableObject {
         ) { [weak self] _ in
             self?.preferencesMayHaveChanged()
         }
+        accountObserver = NotificationCenter.default.addObserver(
+            forName: .NSUbiquityIdentityDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.accountChanged()
+        }
+        tick()
+    }
+
+    /// Another account, or the same one signed in again: nothing read from
+    /// the folder before applies, and the next look decides whether this
+    /// account is the one sync was turned on in.
+    private func accountChanged() {
+        guard running else { return }
+        queue.async { [weak self] in
+            self?.cache = [:]
+            self?.lastWritten = nil
+            self?.lastCollection = nil
+        }
+        forceMerge = true
+        lastPublishNeeded = true
         tick()
     }
 
@@ -188,8 +242,11 @@ final class ClipboardHistorySyncService: ObservableObject {
         watcher?.cancel()
         watcher = nil
         watchedURL = nil
-        if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
+        for observer in [defaultsObserver, accountObserver].compactMap({ $0 }) {
+            NotificationCenter.default.removeObserver(observer)
+        }
         defaultsObserver = nil
+        accountObserver = nil
         status = .off
     }
 
@@ -212,7 +269,27 @@ final class ClipboardHistorySyncService: ObservableObject {
                     self.unwatch()
                     return
                 }
-                if self.status == .noICloudDrive || self.status == .unreachable {
+                guard let account = Self.signedInAccount() else {
+                    // The folder is there, but iCloud names no account that
+                    // its history could belong to.
+                    self.folder = nil
+                    self.status = .noICloudDrive
+                    self.unwatch()
+                    return
+                }
+                let before = self.state
+                let look = self.state.begin(in: account)
+                if self.state != before { self.saveState() }
+                guard look == .sync else {
+                    // Nothing of this history goes into an account it was not
+                    // turned on in: the person signs back in, or turns sync
+                    // off and on to sync with this one.
+                    self.folder = nil
+                    self.status = .otherAccount
+                    self.unwatch()
+                    return
+                }
+                if self.status == .noICloudDrive || self.status == .unreachable || self.status == .otherAccount {
                     self.status = .checking
                     self.lastPublishNeeded = true
                 }
@@ -295,7 +372,8 @@ final class ClipboardHistorySyncService: ObservableObject {
     }
 
     private func publish() {
-        guard running, let device, let folder, !publishInFlight else { return }
+        guard running, let device, let folder, !publishInFlight, accountMatches,
+              let account = state.account else { return }
         publishInFlight = true
         publishPending = false
         lastPublishNeeded = false
@@ -329,6 +407,12 @@ final class ClipboardHistorySyncService: ObservableObject {
             }
             let file = ClipboardHistorySyncFile(device: device, records: records, deleted: deleted)
             guard let data = ClipboardHistorySync.encoded(file) else { return }
+            // Asked again on this queue, right before writing: an account
+            // signed in since must not receive this history.
+            guard Self.signedInAccount() == account else {
+                DispatchQueue.main.async { self.accountChanged() }
+                return
+            }
             succeeded = true
             if data != self.lastWritten
                 || !FileManager.default.fileExists(atPath: folder.deviceFileURL(device).path) {
@@ -368,7 +452,7 @@ final class ClipboardHistorySyncService: ObservableObject {
     }
 
     private func pull() {
-        guard running, let device, let folder else { return }
+        guard running, let device, let folder, accountMatches, let account = state.account else { return }
         guard !pullInFlight else {
             pullAgain = true
             return
@@ -384,6 +468,13 @@ final class ClipboardHistorySyncService: ObservableObject {
         forceMerge = false
         queue.async { [weak self] in
             guard let self else { return }
+            guard Self.signedInAccount() == account else {
+                DispatchQueue.main.async {
+                    self.pullInFlight = false
+                    self.accountChanged()
+                }
+                return
+            }
             let now = Date()
             let listings = folder.otherDevices(excluding: device)
                 .filter { !ClipboardHistorySync.isStale(modified: $0.modified, now: now) }
@@ -496,10 +587,13 @@ final class ClipboardHistorySyncService: ObservableObject {
               let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
               values.isRegularFile == true, (values.fileSize ?? .max) <= ClipboardHistorySync.maxFileBytes,
               let data = try? Data(contentsOf: url),
-              let decoded = try? decoder.decode(State.self, from: data)
+              let decoded = try? decoder.decode(ClipboardHistorySyncState.self, from: data)
         else { return }
-        state = State(deleted: ClipboardHistorySync.prunedTombstones(decoded.deleted),
-                      pinChanges: decoded.pinChanges.filter { ClipboardHistorySync.isValidKey($0.key) })
+        state = ClipboardHistorySyncState(
+            account: decoded.account,
+            deleted: ClipboardHistorySync.prunedTombstones(decoded.deleted),
+            pinChanges: decoded.pinChanges.filter { ClipboardHistorySync.isValidKey($0.key) },
+            pendingRemovals: decoded.pendingRemovals)
     }
 
     private func saveState() {
@@ -507,7 +601,7 @@ final class ClipboardHistorySyncService: ObservableObject {
         encoder.dateEncodingStrategy = .secondsSince1970
         encoder.outputFormatting = [.sortedKeys]
         guard let url = Self.stateURL else { return }
-        let empty = state == State()
+        let empty = state == ClipboardHistorySyncState()
         let data = empty ? nil : try? encoder.encode(state)
         Self.stateQueue.async {
             guard let data else {
