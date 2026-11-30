@@ -802,6 +802,38 @@ enum ClipboardFeatureTests {
                     == ClipboardHistoryEditing.titleLimit
                 && named.searchableText(imageLabel: "Image").hasPrefix("Invoice "),
                "a card's name is trimmed, capped, removable and found by the search")
+        // A formatted copy shows its own fonts and vivid colors, while black
+        // text takes the label color so it reads in dark mode too.
+        let formatted = NSMutableAttributedString(string: "Title body", attributes: [
+            .font: NSFont.boldSystemFont(ofSize: 40), .foregroundColor: NSColor.black,
+            .backgroundColor: NSColor.yellow])
+        formatted.addAttribute(.foregroundColor, value: NSColor.systemRed, range: NSRange(location: 6, length: 4))
+        let shown = ClipboardRichTextStore.displayString(formatted)
+        let titleColor = shown.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor
+        let bodyColor = shown.attribute(.foregroundColor, at: 7, effectiveRange: nil) as? NSColor
+        let shownFont = shown.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        suite.expect(titleColor == NSColor.labelColor && bodyColor == NSColor.systemRed
+                && shown.attribute(.backgroundColor, at: 0, effectiveRange: nil) == nil
+                && (shownFont?.pointSize ?? 0) <= 17
+                && shownFont?.fontDescriptor.symbolicTraits.contains(.bold) == true,
+               "formatted text keeps its weight and vivid colors at a card's size, with black made adaptive")
+        // The formatting is kept only when it reads as the plain text the
+        // history saved, the text that passed the sensitive-text filter.
+        func rtf(_ text: String) -> NSAttributedString {
+            let source = NSAttributedString(string: text, attributes: [.font: NSFont.boldSystemFont(ofSize: 14)])
+            let data = source.rtf(from: NSRange(location: 0, length: source.length),
+                                  documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
+            return data.flatMap { NSAttributedString(rtf: $0, documentAttributes: nil) } ?? NSAttributedString()
+        }
+        suite.expect(ClipboardRichTextStore.reads(rtf("Quarterly notes\nSecond line"),
+                                                  as: "Quarterly notes\nSecond line")
+                && ClipboardRichTextStore.reads(rtf("Quarterly notes\n"), as: "Quarterly notes")
+                && ClipboardRichTextStore.reads(rtf("Line one\r\nLine two"), as: "Line one\nLine two"),
+               "formatting whose text matches the saved text, up to line endings and outer space, is kept")
+        suite.expect(!ClipboardRichTextStore.reads(rtf("password: hunter2"), as: "Quarterly notes")
+                && !ClipboardRichTextStore.reads(rtf("Quarterly notes and more"), as: "Quarterly notes")
+                && !ClipboardRichTextStore.reads(rtf("A\nB"), as: "A\tB"),
+               "formatting that reads as other text keeps the entry plain")
         // A card shows a link only for an entry that is one web address.
         suite.expect(ClipboardHistoryEntry(text: "  https://example.com/home  ").linkURL?.host == "example.com"
                 && ClipboardHistoryEntry(text: "http://example.com/a?b=c").linkURL != nil,

@@ -240,6 +240,10 @@ final class ClipboardHistoryService: ObservableObject {
         if list.count == 1, let entry = list.first {
             switch entry.kind {
             case .text:
+                if let name = entry.richTextFile,
+                   let rich = ClipboardRichTextStore.attributedString(named: name) {
+                    return .rich(rich, plain: entry.text)
+                }
                 return .text(entry.text)
             case .image:
                 guard let name = entry.imageFile,
@@ -394,6 +398,7 @@ final class ClipboardHistoryService: ObservableObject {
         if entries[index].text == text { return true }
         let previousEntries = entries
         entries[index].text = text
+        entries[index].richTextFile = nil
         trimToLimit()
         guard let edited = entries.first(where: { $0.id == entry.id }),
               ClipboardHistoryEditing.preservesPinnedEntries(from: previousEntries, in: entries),
@@ -879,7 +884,8 @@ final class ClipboardHistoryService: ObservableObject {
         // that closes it may already have taken them away.
         let historyPanelIsKey = historyPanelClosing || panel?.isKeyWindow == true
         GeneralPasteboardAccess.shared.async(timeout: Self.pasteboardTimeout, { isExpired
-            -> (changeCount: Int, content: CapturedContent?, declaredSource: String?, remote: Bool)? in
+            -> (changeCount: Int, content: CapturedContent?, declaredSource: String?, remote: Bool, rich: Data?,
+                settled: Bool)? in
             let changeCount = NSPasteboard.general.changeCount
             guard !isExpired() else { return nil }
             // Read during a baseline too, not only on a detected change: a
@@ -891,9 +897,20 @@ final class ClipboardHistoryService: ObservableObject {
             let content: CapturedContent? = (baseline || changeCount != sinceChangeCount)
                 ? Self.readPasteboard(includeImagesFiles: includeImagesFiles)
                 : nil
-            return (changeCount, content,
-                    content == nil ? nil : NSPasteboard.general.string(forType: .source),
-                    content != nil && NSPasteboard.general.types?.contains(.remoteClipboard) == true)
+            var rich: Data?
+            if case .text = content {
+                rich = NSPasteboard.general.data(forType: .rtf).flatMap {
+                    $0.count <= ClipboardRichTextStore.maxBytes ? $0 : nil
+                }
+            }
+            let declaredSource = content == nil ? nil : NSPasteboard.general.string(forType: .source)
+            let remote = content != nil && NSPasteboard.general.types?.contains(.remoteClipboard) == true
+            // Each representation is a separate read, and another app may
+            // replace the clipboard between them. Only reads that all saw the
+            // same copy count; otherwise the formatting could come from one
+            // copy and the text from the next.
+            let settled = NSPasteboard.general.changeCount == changeCount
+            return (changeCount, content, declaredSource, remote, rich, settled)
         }, then: { [weak self] result in
             guard let self else { return }
             guard let result else {
@@ -903,6 +920,10 @@ final class ClipboardHistoryService: ObservableObject {
                 return
             }
             guard self.isRunning, self.captureState.accepts(generation) else { return }
+            // A copy replaced while it was read is dropped whole. The change
+            // count stays where it was, so the next check reads the newer
+            // copy from the start.
+            guard result.settled else { return }
             let content: CapturedContent? = result.content.flatMap { content in
                 if case .image(_, true) = content,
                    UserDefaults.standard.bool(forKey: DefaultsKey.clipboardHistoryFilterSensitiveText) {
@@ -974,7 +995,8 @@ final class ClipboardHistoryService: ObservableObject {
             case .transient: break
             case .files(let paths): self.promoteFiles(paths, source: source.bundleID, keepsSource: keepsSource)
             case .image(let image, _): self.promoteImage(image, source: source.bundleID, keepsSource: keepsSource)
-            case .text(let text, _): self.promote(text, source: source.bundleID, keepsSource: keepsSource)
+            case .text(let text, _):
+                self.promote(text, rich: result.rich, source: source.bundleID, keepsSource: keepsSource)
             }
         }, didFinish: { [weak self] _ in
             self?.captureState.finish()
@@ -1154,7 +1176,7 @@ final class ClipboardHistoryService: ObservableObject {
         return (scheme == "http" || scheme == "https") && url.host != nil
     }
 
-    private func promote(_ text: String, source: String?, keepsSource: Bool) {
+    private func promote(_ text: String, rich: Data? = nil, source: String?, keepsSource: Bool) {
         guard text.count <= ClipboardHistoryEditing.maxCharacters else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -1165,16 +1187,20 @@ final class ClipboardHistoryService: ObservableObject {
 
         let existing = entries.first(where: { $0.kind == .text && $0.text == text })
         entries.removeAll { $0.kind == .text && $0.text == text }
+        // The formatting is the latest copy's: taken again as plain text,
+        // the entry drops what an earlier formatted copy left.
+        if let old = existing?.richTextFile { ClipboardRichTextStore.remove(named: old) }
         if let existing {
-            insertPromoted(ClipboardHistoryEditing.keepingUserChoices(
-                                of: existing,
-                                in: ClipboardHistoryEntry(id: existing.id,
-                                                          text: text,
-                                                          copiedAt: Date(),
-                                                          pinnedAt: existing.pinnedAt)),
-                           source: keepsSource ? existing.sourceBundleID : source)
+            var recopied = ClipboardHistoryEditing.keepingUserChoices(
+                of: existing,
+                in: ClipboardHistoryEntry(id: existing.id, text: text, copiedAt: Date(),
+                                          pinnedAt: existing.pinnedAt))
+            recopied.richTextFile = rich.flatMap { ClipboardRichTextStore.store($0, for: existing.id, plainText: text) }
+            insertPromoted(recopied, source: keepsSource ? existing.sourceBundleID : source)
         } else {
-            insertPromoted(ClipboardHistoryEntry(text: text), source: source)
+            var entry = ClipboardHistoryEntry(text: text)
+            entry.richTextFile = rich.flatMap { ClipboardRichTextStore.store($0, for: entry.id, plainText: text) }
+            insertPromoted(entry, source: source)
         }
         normalizeEntryOrder()
         trimToLimit()
@@ -1300,6 +1326,7 @@ final class ClipboardHistoryService: ObservableObject {
         // Sweep image files that lost their entry (crash between write and save).
         ClipboardImageStore.cleanup(keeping: Set(entries.compactMap(\.imageFile)),
                                     filePaths: Set(entries.flatMap(\.filePaths)))
+        ClipboardRichTextStore.cleanup(keeping: Set(entries.compactMap(\.richTextFile)))
         // A history read from the legacy blob migrates right away instead of
         // waiting for the next copy: launching once is enough to leave
         // UserDefaults behind.
@@ -1342,6 +1369,7 @@ final class ClipboardHistoryService: ObservableObject {
                     }
                     ClipboardImageStore.cleanup(keeping: Set(self.entries.compactMap(\.imageFile)),
                                                 filePaths: Set(self.entries.flatMap(\.filePaths)))
+                    ClipboardRichTextStore.cleanup(keeping: Set(self.entries.compactMap(\.richTextFile)))
                 }
             }
             guard let url = Self.storeURL else {
