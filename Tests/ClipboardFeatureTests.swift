@@ -778,6 +778,7 @@ enum ClipboardFeatureTests {
                "a move never crosses between pinned and unpinned, nor does nothing count as one")
         // What the user gave an entry is theirs, so a copy taken again keeps it.
         var named = ClipboardHistoryEntry(text: "Named", pinnedAt: Date())
+        named.title = "Invoice"
         named.pinboardID = UUID()
         let recopied = ClipboardHistoryEditing.keepingUserChoices(
             of: named, in: ClipboardHistoryEntry(id: named.id, text: "Named", pinnedAt: named.pinnedAt))
@@ -791,11 +792,6 @@ enum ClipboardFeatureTests {
                 && ClipboardEntryDrag.fileDraggingItems(
                     for: ClipboardHistoryEntry(text: "", kind: .files, filePaths: ["/bin/ls"]), at: .zero).isEmpty,
                "a card of several files drags each of them; a single file keeps the ordinary drag")
-        // What the user gave an entry is theirs, so a copy taken again keeps it.
-        var named = ClipboardHistoryEntry(text: "Named", pinnedAt: Date())
-        named.title = "Invoice"
-        let recopied = ClipboardHistoryEditing.keepingUserChoices(
-            of: named, in: ClipboardHistoryEntry(id: named.id, text: "Named", pinnedAt: named.pinnedAt))
         suite.expect(recopied.title == "Invoice", "a copy taken again keeps its name")
         suite.expect(ClipboardHistoryEditing.sanitizedTitle("   ") == nil
                 && ClipboardHistoryEditing.sanitizedTitle(String(repeating: "t", count: 90))?.count
