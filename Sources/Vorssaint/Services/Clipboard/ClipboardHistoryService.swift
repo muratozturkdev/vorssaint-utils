@@ -756,6 +756,9 @@ final class ClipboardHistoryService: ObservableObject {
     /// copied before. A stale entry leaves the clipboard untouched and pastes
     /// nothing at all.
     func copyQuickEntry(_ entry: ClipboardHistoryEntry) {
+        // A paste from the window sends its own Command-V, which a running
+        // paste stack would take for its turn.
+        endPasteStack()
         let target = pasteTargetApp
         let presentation = quickWindowPresentationID
         hideHistoryWindow()
@@ -847,6 +850,7 @@ final class ClipboardHistoryService: ObservableObject {
     }
 
     private func stop() {
+        endPasteStack()
         timer?.invalidate()
         timer = nil
         retentionTimer?.invalidate()
@@ -2048,6 +2052,139 @@ final class ClipboardHistoryService: ObservableObject {
         } else if quickHoveredEntryID == id {
             quickHoveredEntryID = nil
         }
+    }
+
+    // MARK: - Paste stack
+
+    /// What is left of a paste stack, in the order it pastes: the cards the
+    /// user added, one on the clipboard at a time, the next taking its place
+    /// after each Command-V.
+    @Published private(set) var pasteStackIDs: [UUID] = []
+    /// How many cards the stack has held, for its progress.
+    @Published private(set) var pasteStackTotal = 0
+    private var pasteStack = ClipboardPasteStack() {
+        didSet {
+            if pasteStackIDs != pasteStack.ids { pasteStackIDs = pasteStack.ids }
+            if pasteStackTotal != pasteStack.total { pasteStackTotal = pasteStack.total }
+        }
+    }
+    private var pasteStackMonitor: Any?
+    private var pasteStackPanel: NSPanel?
+    /// The next entry waits for the app pasting to read the clipboard.
+    private var pasteStackAdvance: DispatchWorkItem?
+
+    var pasteStackEntries: [ClipboardHistoryEntry] {
+        pasteStackIDs.compactMap { id in entries.first { $0.id == id } }
+    }
+
+    /// Adds a card to the end of the stack. The first one starts it: on the
+    /// clipboard at once, with the stack's panel showing what is left.
+    /// Watching for Command-V in other apps needs Accessibility, which
+    /// pasting from the history already asks for.
+    func addToPasteStack(_ entry: ClipboardHistoryEntry) {
+        if pasteStack.isActive {
+            pasteStack.append(entry.id)
+            return
+        }
+        guard AXIsProcessTrusted() else {
+            Permissions.shared.requestAccessibility()
+            return
+        }
+        endPasteStack()
+        pasteStack.start(with: entry.id)
+        copyNextOfPasteStack()
+        showPasteStackPanel()
+        pasteStackMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command],
+                  event.charactersIgnoringModifiers?.lowercased() == "v" else { return }
+            self?.takePasteStackTurn()
+        }
+    }
+
+    /// Also run when clipboard history stops, so no monitor, panel or
+    /// waiting write outlives it.
+    func endPasteStack() {
+        pasteStackAdvance?.cancel()
+        pasteStackAdvance = nil
+        pasteStack.end()
+        if let pasteStackMonitor {
+            NSEvent.removeMonitor(pasteStackMonitor)
+            self.pasteStackMonitor = nil
+        }
+        pasteStackPanel?.orderOut(nil)
+    }
+
+    private func copyNextOfPasteStack() {
+        // Cards deleted from the history meanwhile drop out of the stack.
+        pasteStack.keepOnly(Set(entries.map(\.id)))
+        guard let id = pasteStack.ids.first, let entry = entries.first(where: { $0.id == id }) else {
+            endPasteStack()
+            return
+        }
+        let session = pasteStack.session
+        copy(entry) { [weak self] copied in
+            guard let self, self.pasteStack.session == session else { return }
+            guard copied else {
+                NSSound.beep()
+                self.endPasteStack()
+                return
+            }
+            self.pasteStack.didLoad(id, session: session, changeCount: NSPasteboard.general.changeCount)
+        }
+    }
+
+    /// A Command-V in another app. Only one per card counts, and only while
+    /// the clipboard still holds the stack's own write; a clipboard copied
+    /// elsewhere since ends the stack and is left alone.
+    private func takePasteStackTurn() {
+        switch pasteStack.claimTurn(changeCount: NSPasteboard.general.changeCount) {
+        case .ignored:
+            return
+        case .external:
+            endPasteStack()
+        case .turn(let turn):
+            let work = DispatchWorkItem { [weak self] in self?.advancePasteStack(turn) }
+            pasteStackAdvance?.cancel()
+            pasteStackAdvance = work
+            // The app pasting reads the clipboard first; the next entry waits.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+        }
+    }
+
+    private func advancePasteStack(_ turn: ClipboardPasteStack.Turn) {
+        pasteStackAdvance = nil
+        switch pasteStack.advance(turn, changeCount: NSPasteboard.general.changeCount) {
+        case .stale:
+            return
+        case .external, .finished:
+            endPasteStack()
+        case .next:
+            copyNextOfPasteStack()
+        }
+    }
+
+    /// Without the island the stack shows its own panel; with it, the closed
+    /// island carries the stack instead.
+    private func showPasteStackPanel() {
+        guard !NotchSupport.isEnabled() else { return }
+        let panel = pasteStackPanel ?? {
+            let made = OverlayPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                                    backing: .buffered, defer: false)
+            made.level = .statusBar
+            made.isOpaque = false
+            made.backgroundColor = .clear
+            made.hasShadow = true
+            made.hidesOnDeactivate = false
+            made.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+            made.contentView = NSHostingView(rootView: ClipboardPasteStackView())
+            pasteStackPanel = made
+            return made
+        }()
+        let screen = NSScreen.pointerVisibleFrame
+        let size = ClipboardPasteStackView.size
+        panel.setFrame(NSRect(x: screen.midX - size.width / 2, y: screen.minY + 24,
+                              width: size.width, height: size.height), display: true)
+        panel.orderFrontRegardless()
     }
 
     /// A click on a card of the shelf chooses it; a double click pastes.
