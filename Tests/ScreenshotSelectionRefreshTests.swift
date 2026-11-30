@@ -98,7 +98,10 @@ enum ScreenshotSelectionRefreshContract {
         }
     }
     @MainActor enum ScreenshotCaptureEngine {
-        static func ownerBundleID(ofWindow windowID: CGWindowID) -> String? { "com.example.window\(windowID)" }
+        static var ownerlessWindows: Set<CGWindowID> = []
+        static func ownerBundleID(ofWindow windowID: CGWindowID) -> String? {
+            ownerlessWindows.contains(windowID) ? nil : "com.example.window\(windowID)"
+        }
         struct Request {
             let excluded: Set<CGWindowID>
             let continuation: CheckedContinuation<[CGDirectDisplayID: CGImage], Never>
@@ -125,8 +128,10 @@ enum ScreenshotSelectionRefreshContract {
         /// The scale a window capture reports, like a composite recaptured
         /// on a 2x display; `nil` echoes the scale asked for.
         static var windowCaptureScale: CGFloat?
-        static func captureWindow(_ id: CGWindowID, scale: CGFloat) async -> (image: CGImage, scale: CGFloat)? {
-            (CGImage(excluded: []), windowCaptureScale ?? scale)
+        static var windowRequest: (id: CGWindowID, composited: Bool)?
+        static func captureWindow(_ id: CGWindowID, scale: CGFloat, preferComposited: Bool) async -> (image: CGImage, scale: CGFloat)? {
+            windowRequest = (id, preferComposited)
+            return (CGImage(excluded: []), windowCaptureScale ?? scale)
         }
         static func complete(_ index: Int, displays: [CGDirectDisplayID]) {
             let request = requests[index]
@@ -149,7 +154,11 @@ enum ScreenshotSelectionRefreshContract {
             let image: CGImage
             let scale: CGFloat
             let anchorRect: CGRect
-            var sourceBundleID: String? = nil
+            var source: Source = .needsLookup
+            enum Source: Equatable {
+                case needsLookup
+                case known(String?)
+            }
         }
         enum Outcome {
             case captured(Capture), region(RecorderSupport.Region), scrollingRegion(
@@ -220,6 +229,8 @@ enum ScreenshotSelectionRefreshContract {
         func region(fromView: CGRect, on: ScreenshotOverlayPanel, windowID: CGWindowID?)
             -> RecorderSupport.Region
         { .init(windowID: windowID, viewRect: fromView) }
+        var panelsRetired = false
+        func retirePanels() { panelsRetired = true }
         func finish(_ outcome: Outcome) {
             self.outcome = outcome
             finished = true
@@ -546,18 +557,56 @@ enum ScreenshotSelectionRefreshContract {
         for reported: CGFloat? in [nil, 2] {
             ScreenshotCaptureEngine.windowCaptureScale = reported
             let window = Chooser(.screenshot)
+            // Without freeze there is no still, so the window is captured live.
+            window.panels[0].frozenImage = nil
             window.confirmWindow(11, frame: CGRect(x: 0, y: 0, width: 50, height: 50), on: window.panels[0])
             await drain()
             if case .captured(let capture)? = window.outcome {
                 expect(capture.scale == (reported ?? window.panels[0].pixelScale),
                        "a window capture records the scale the engine captured it at")
-                expect(capture.sourceBundleID == "com.example.window11",
+                expect(capture.source == .known("com.example.window11"),
                        "a window capture names the app that owns the window")
             } else {
                 expect(false, "a window capture records the scale the engine captured it at")
             }
         }
         ScreenshotCaptureEngine.windowCaptureScale = nil
+        // A window with no app to name, such as a Vorssaint window, is settled
+        // as naming none, so nothing looks up the app underneath it later.
+        ScreenshotCaptureEngine.ownerlessWindows = [11]
+        let ownerless = Chooser(.screenshot)
+        ownerless.panels[0].frozenImage = nil
+        ownerless.confirmWindow(11, frame: CGRect(x: 0, y: 0, width: 50, height: 50), on: ownerless.panels[0])
+        await drain()
+        if case .captured(let capture)? = ownerless.outcome {
+            expect(capture.source == .known(nil), "a window with no app to name is not left for a lookup")
+        } else {
+            expect(false, "a window with no app to name is not left for a lookup")
+        }
+        ScreenshotCaptureEngine.ownerlessWindows = []
+        // A frozen desktop can include a third-party window and cannot hold
+        // both halves of a spanning window. Neither should become the source.
+        for tool in [ScreenCaptureTool.screenshot, .text] {
+            for windowFrame in [CGRect(x: 0, y: 0, width: 50, height: 50),
+                                CGRect(x: 75, y: 0, width: 70, height: 50)] {
+                let chooser = Chooser(tool)
+                let panel = chooser.panels[0]
+                ScreenshotCaptureEngine.windowRequest = nil
+                chooser.confirmWindow(11, frame: windowFrame, on: panel)
+                await drain()
+                if case .captured(let capture)? = chooser.outcome {
+                    expect(chooser.panelsRetired
+                           && ScreenshotCaptureEngine.windowRequest?.id == 11
+                           && ScreenshotCaptureEngine.windowRequest?.composited == true
+                           && capture.image.excluded.isEmpty
+                           && capture.anchorRect == ScreenshotSupport.cocoaRect(
+                               fromFlippedView: windowFrame, screenFrame: panel.screenFrame),
+                           "a frozen window click requests the complete isolated composited window")
+                } else {
+                    expect(false, "a frozen window click returns a scoped capture")
+                }
+            }
+        }
         let rapid = Chooser(.recording)
         let r3 = ScreenshotCaptureEngine.requests.count
         rapid.select(.screenshot)

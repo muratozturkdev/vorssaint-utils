@@ -16,6 +16,7 @@ struct ClipboardSyncStrings {
     let localNote: String
     let checking: String
     let noICloudDrive: String
+    let otherAccount: String
     let unreachable: String
     let syncedFormat: String
     let otherMacsFormat: String
@@ -26,6 +27,7 @@ struct ClipboardSyncStrings {
     let statusSyncing: String
     let statusChecking: String
     let statusNoICloudDrive: String
+    let statusOtherAccount: String
     let statusUnreachable: String
     let statusHelp: String
 }
@@ -64,6 +66,7 @@ extension ClipboardSyncStrings {
         localNote: "Saved items are also copied to your iCloud Drive while sync is on. Very large items are ignored.",
         checking: "Checking iCloud Drive…",
         noICloudDrive: "iCloud Drive is off on this Mac. Turn it on in System Settings to sync.",
+        otherAccount: "Sync is paused because iCloud is signed in to a different Apple Account than the one sync was turned on with. Sign back in to that account, or turn sync off and on to sync this history with the new one.",
         unreachable: "Vorssaint can’t reach its folder in iCloud Drive. If macOS asked, allow access to iCloud Drive.",
         syncedFormat: "Last synced at %@",
         otherMacsFormat: "Other Macs: %d",
@@ -73,6 +76,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Syncing…",
         statusChecking: "Checking…",
         statusNoICloudDrive: "iCloud Drive is off",
+        statusOtherAccount: "Paused: different Apple Account",
         statusUnreachable: "Can’t reach iCloud Drive",
         statusHelp: "Syncs a few seconds after each change on this Mac, when another Mac’s copy arrives, and at least once a minute; iCloud Drive adds its own delay. Click to sync now."
     )
@@ -88,6 +92,7 @@ extension ClipboardSyncStrings {
         localNote: "Os itens guardados também vão para o seu iCloud Drive enquanto a sincronização está ativada. Itens muito grandes são ignorados.",
         checking: "Verificando o iCloud Drive…",
         noICloudDrive: "O iCloud Drive está desativado neste Mac. Ative-o nos Ajustes do Sistema para sincronizar.",
+        otherAccount: "A sincronização está pausada porque o iCloud está conectado a uma Conta Apple diferente daquela com que ela foi ativada. Inicie sessão de novo nessa conta ou desative e ative a sincronização para sincronizar este histórico com a nova conta.",
         unreachable: "O Vorssaint não consegue acessar a pasta dele no iCloud Drive. Se o macOS perguntar, permita o acesso ao iCloud Drive.",
         syncedFormat: "Última sincronização às %@",
         otherMacsFormat: "Outros Macs: %d",
@@ -97,6 +102,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Sincronizando…",
         statusChecking: "Verificando…",
         statusNoICloudDrive: "O iCloud Drive está desativado",
+        statusOtherAccount: "Pausado: outra Conta Apple",
         statusUnreachable: "Não foi possível acessar o iCloud Drive",
         statusHelp: "Sincroniza alguns segundos após cada alteração neste Mac, quando chega a cópia de outro Mac e pelo menos uma vez por minuto; o iCloud Drive acrescenta o próprio atraso. Clique para sincronizar agora."
     )
@@ -112,6 +118,7 @@ extension ClipboardSyncStrings {
         localNote: "Eşzamanlama açıkken kaydedilen öğeler iCloud Drive’ınıza da kopyalanır. Çok büyük öğeler yok sayılır.",
         checking: "iCloud Drive denetleniyor…",
         noICloudDrive: "Bu Mac’te iCloud Drive kapalı. Eşzamanlamak için Sistem Ayarları’ndan açın.",
+        otherAccount: "iCloud’a eşzamanlamanın açıldığı hesaptan farklı bir Apple Hesabı’yla giriş yapıldığı için eşzamanlama duraklatıldı. O hesaba yeniden giriş yapın ya da bu geçmişi yeni hesapla eşzamanlamak için eşzamanlamayı kapatıp yeniden açın.",
         unreachable: "Vorssaint, iCloud Drive’daki klasörüne ulaşamıyor. macOS sorduysa iCloud Drive erişimine izin verin.",
         syncedFormat: "Son eşzamanlama: %@",
         otherMacsFormat: "Diğer Mac’ler: %d",
@@ -121,6 +128,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Eşzamanlanıyor…",
         statusChecking: "Denetleniyor…",
         statusNoICloudDrive: "iCloud Drive kapalı",
+        statusOtherAccount: "Duraklatıldı: başka bir Apple Hesabı",
         statusUnreachable: "iCloud Drive’a ulaşılamıyor",
         statusHelp: "Bu Mac’teki her değişiklikten birkaç saniye sonra, başka bir Mac’in kopyası geldiğinde ve en az dakikada bir eşzamanlar; iCloud Drive da kendi gecikmesini ekler. Hemen eşzamanlamak için tıklayın."
     )
@@ -136,6 +144,7 @@ extension ClipboardSyncStrings {
         localNote: "Пока синхронизация включена, сохранённые элементы также копируются в ваш iCloud Drive. Слишком большие элементы игнорируются.",
         checking: "Проверка iCloud Drive…",
         noICloudDrive: "iCloud Drive выключен на этом Mac. Включите его в Системных настройках, чтобы синхронизировать.",
+        otherAccount: "Синхронизация приостановлена: в iCloud выполнен вход в другой Аккаунт Apple, а не в тот, с которым она была включена. Снова войдите в тот аккаунт или выключите и включите синхронизацию, чтобы синхронизировать эту историю с новым.",
         unreachable: "Vorssaint не может открыть свою папку в iCloud Drive. Если macOS спросит, разрешите доступ к iCloud Drive.",
         syncedFormat: "Последняя синхронизация: %@",
         otherMacsFormat: "Других Mac: %d",
@@ -145,6 +154,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Синхронизация…",
         statusChecking: "Проверка…",
         statusNoICloudDrive: "iCloud Drive выключен",
+        statusOtherAccount: "Приостановлено: другой Аккаунт Apple",
         statusUnreachable: "Нет доступа к iCloud Drive",
         statusHelp: "Синхронизирует через несколько секунд после каждого изменения на этом Mac, когда приходит копия с другого Mac, и не реже раза в минуту; iCloud Drive добавляет свою задержку. Нажмите, чтобы синхронизировать сейчас."
     )
@@ -160,6 +170,7 @@ extension ClipboardSyncStrings {
         localNote: "Mientras la sincronización está activada, los elementos guardados también se copian en tu iCloud Drive. Los elementos muy grandes se ignoran.",
         checking: "Comprobando iCloud Drive…",
         noICloudDrive: "iCloud Drive está desactivado en este Mac. Actívalo en Ajustes del Sistema para sincronizar.",
+        otherAccount: "La sincronización está en pausa porque iCloud tiene la sesión iniciada con una cuenta de Apple distinta de aquella con la que se activó. Vuelve a iniciar sesión en esa cuenta, o desactiva y activa la sincronización para sincronizar este historial con la nueva.",
         unreachable: "Vorssaint no puede acceder a su carpeta en iCloud Drive. Si macOS lo pide, permite el acceso a iCloud Drive.",
         syncedFormat: "Última sincronización a las %@",
         otherMacsFormat: "Otros Mac: %d",
@@ -169,6 +180,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Sincronizando…",
         statusChecking: "Comprobando…",
         statusNoICloudDrive: "iCloud Drive está desactivado",
+        statusOtherAccount: "En pausa: otra cuenta de Apple",
         statusUnreachable: "No se puede acceder a iCloud Drive",
         statusHelp: "Sincroniza unos segundos después de cada cambio en este Mac, cuando llega la copia de otro Mac y al menos una vez por minuto; iCloud Drive añade su propio retraso. Haz clic para sincronizar ahora."
     )
@@ -184,6 +196,7 @@ extension ClipboardSyncStrings {
         localNote: "Kým je synchronizácia zapnutá, uložené položky sa kopírujú aj do vášho iCloud Drive. Príliš veľké položky sa ignorujú.",
         checking: "Kontroluje sa iCloud Drive…",
         noICloudDrive: "iCloud Drive je na tomto Macu vypnutý. Na synchronizáciu ho zapnite v Systémových nastaveniach.",
+        otherAccount: "Synchronizácia je pozastavená, pretože iCloud je prihlásený do iného Apple účtu, než s akým bola zapnutá. Znova sa prihláste do toho účtu alebo synchronizáciu vypnite a zapnite, aby sa táto história synchronizovala s novým účtom.",
         unreachable: "Vorssaint sa nedostane k svojmu priečinku v iCloud Drive. Ak sa macOS opýta, povoľte prístup k iCloud Drive.",
         syncedFormat: "Naposledy synchronizované o %@",
         otherMacsFormat: "Ďalšie Macy: %d",
@@ -193,6 +206,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Synchronizuje sa…",
         statusChecking: "Kontroluje sa…",
         statusNoICloudDrive: "iCloud Drive je vypnutý",
+        statusOtherAccount: "Pozastavené: iný Apple účet",
         statusUnreachable: "iCloud Drive nie je dostupný",
         statusHelp: "Synchronizuje pár sekúnd po každej zmene na tomto Macu, keď príde kópia z iného Macu, a aspoň raz za minútu; iCloud Drive pridáva vlastné oneskorenie. Kliknutím synchronizujete hneď."
     )
@@ -208,6 +222,7 @@ extension ClipboardSyncStrings {
         localNote: "Solange die Synchronisierung an ist, werden gespeicherte Einträge auch in dein iCloud Drive kopiert. Sehr große Inhalte werden ignoriert.",
         checking: "iCloud Drive wird geprüft…",
         noICloudDrive: "iCloud Drive ist auf diesem Mac aus. Schalte es in den Systemeinstellungen ein, um zu synchronisieren.",
+        otherAccount: "Die Synchronisierung ist pausiert, weil iCloud mit einem anderen Apple Account angemeldet ist als dem, mit dem sie eingeschaltet wurde. Melde dich wieder bei diesem Account an oder schalte die Synchronisierung aus und wieder ein, um diesen Verlauf mit dem neuen zu synchronisieren.",
         unreachable: "Vorssaint erreicht seinen Ordner in iCloud Drive nicht. Falls macOS fragt, erlaube den Zugriff auf iCloud Drive.",
         syncedFormat: "Zuletzt synchronisiert um %@",
         otherMacsFormat: "Andere Macs: %d",
@@ -217,6 +232,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Wird synchronisiert…",
         statusChecking: "Wird geprüft…",
         statusNoICloudDrive: "iCloud Drive ist aus",
+        statusOtherAccount: "Pausiert: anderer Apple Account",
         statusUnreachable: "iCloud Drive nicht erreichbar",
         statusHelp: "Synchronisiert ein paar Sekunden nach jeder Änderung auf diesem Mac, wenn die Kopie eines anderen Macs eintrifft, und mindestens einmal pro Minute; iCloud Drive braucht zusätzlich eigene Zeit. Klicke, um jetzt zu synchronisieren."
     )
@@ -232,6 +248,7 @@ extension ClipboardSyncStrings {
         localNote: "Tant que la synchronisation est activée, les éléments enregistrés sont aussi copiés dans votre iCloud Drive. Les éléments très volumineux sont ignorés.",
         checking: "Vérification d’iCloud Drive…",
         noICloudDrive: "iCloud Drive est désactivé sur ce Mac. Activez-le dans Réglages Système pour synchroniser.",
+        otherAccount: "La synchronisation est en pause, car iCloud est connecté à un autre compte Apple que celui avec lequel elle a été activée. Reconnectez-vous à ce compte, ou désactivez puis réactivez la synchronisation pour synchroniser cet historique avec le nouveau.",
         unreachable: "Vorssaint ne peut pas accéder à son dossier dans iCloud Drive. Si macOS le demande, autorisez l’accès à iCloud Drive.",
         syncedFormat: "Dernière synchronisation à %@",
         otherMacsFormat: "Autres Mac\u{00A0}: %d",
@@ -241,6 +258,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Synchronisation…",
         statusChecking: "Vérification…",
         statusNoICloudDrive: "iCloud Drive est désactivé",
+        statusOtherAccount: "En pause\u{00A0}: autre compte Apple",
         statusUnreachable: "iCloud Drive est injoignable",
         statusHelp: "Synchronise quelques secondes après chaque modification sur ce Mac, à l’arrivée de la copie d’un autre Mac et au moins une fois par minute. iCloud Drive ajoute son propre délai. Cliquez pour synchroniser maintenant."
     )
@@ -256,6 +274,7 @@ extension ClipboardSyncStrings {
         localNote: "Finché la sincronizzazione è attiva, gli elementi salvati vengono copiati anche nel tuo iCloud Drive. Gli elementi molto grandi vengono ignorati.",
         checking: "Controllo di iCloud Drive…",
         noICloudDrive: "iCloud Drive è disattivato su questo Mac. Attivalo in Impostazioni di Sistema per sincronizzare.",
+        otherAccount: "La sincronizzazione è in pausa perché iCloud ha eseguito l’accesso con un Account Apple diverso da quello con cui è stata attivata. Accedi di nuovo a quell’account, oppure disattiva e riattiva la sincronizzazione per sincronizzare questa cronologia con il nuovo.",
         unreachable: "Vorssaint non riesce a raggiungere la sua cartella in iCloud Drive. Se macOS lo chiede, consenti l’accesso a iCloud Drive.",
         syncedFormat: "Ultima sincronizzazione alle %@",
         otherMacsFormat: "Altri Mac: %d",
@@ -265,6 +284,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Sincronizzazione…",
         statusChecking: "Controllo…",
         statusNoICloudDrive: "iCloud Drive è disattivato",
+        statusOtherAccount: "In pausa: altro Account Apple",
         statusUnreachable: "Impossibile raggiungere iCloud Drive",
         statusHelp: "Sincronizza qualche secondo dopo ogni modifica su questo Mac, quando arriva la copia di un altro Mac e almeno una volta al minuto; iCloud Drive aggiunge il proprio ritardo. Fai clic per sincronizzare ora."
     )
@@ -280,6 +300,7 @@ extension ClipboardSyncStrings {
         localNote: "同期がオンの間、保存した項目はiCloud Driveにもコピーされます。大きすぎる項目は無視されます。",
         checking: "iCloud Driveを確認中…",
         noICloudDrive: "このMacではiCloud Driveがオフです。同期するにはシステム設定でオンにしてください。",
+        otherAccount: "同期をオンにしたときとは別のApple AccountでiCloudにサインインしているため、同期を一時停止しています。そのアカウントにサインインし直すか、同期をオフにしてからオンにすると、この履歴を新しいアカウントと同期します。",
         unreachable: "VorssaintがiCloud Drive内のフォルダにアクセスできません。macOSに尋ねられた場合は、iCloud Driveへのアクセスを許可してください。",
         syncedFormat: "最終同期: %@",
         otherMacsFormat: "ほかのMac: %d台",
@@ -289,6 +310,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "同期中…",
         statusChecking: "確認中…",
         statusNoICloudDrive: "iCloud Driveがオフです",
+        statusOtherAccount: "一時停止中: 別のApple Account",
         statusUnreachable: "iCloud Driveに接続できません",
         statusHelp: "このMacで変更があってから数秒後、ほかのMacのコピーが届いたとき、そして少なくとも1分に1回同期します。iCloud Drive自体の遅延も加わります。クリックするとすぐに同期します。"
     )
@@ -304,6 +326,7 @@ extension ClipboardSyncStrings {
         localNote: "동기화가 켜져 있는 동안 저장된 항목이 iCloud Drive에도 복사됩니다. 너무 큰 항목은 무시됩니다.",
         checking: "iCloud Drive 확인 중…",
         noICloudDrive: "이 Mac에서 iCloud Drive가 꺼져 있습니다. 동기화하려면 시스템 설정에서 켜십시오.",
+        otherAccount: "동기화를 켰을 때와 다른 Apple 계정으로 iCloud에 로그인되어 있어 동기화가 일시 정지되었습니다. 해당 계정으로 다시 로그인하거나, 동기화를 껐다가 다시 켜서 이 기록을 새 계정과 동기화하십시오.",
         unreachable: "Vorssaint가 iCloud Drive의 폴더에 접근할 수 없습니다. macOS가 묻는 경우 iCloud Drive 접근을 허용하십시오.",
         syncedFormat: "마지막 동기화: %@",
         otherMacsFormat: "다른 Mac: %d대",
@@ -313,6 +336,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "동기화 중…",
         statusChecking: "확인 중…",
         statusNoICloudDrive: "iCloud Drive가 꺼져 있음",
+        statusOtherAccount: "일시 정지됨: 다른 Apple 계정",
         statusUnreachable: "iCloud Drive에 연결할 수 없음",
         statusHelp: "이 Mac에서 변경될 때마다 몇 초 후, 다른 Mac의 사본이 도착할 때, 그리고 최소 1분에 한 번 동기화합니다. iCloud Drive 자체의 지연도 더해집니다. 지금 동기화하려면 클릭하십시오."
     )
@@ -328,6 +352,7 @@ extension ClipboardSyncStrings {
         localNote: "开启同步时，保存的项目也会拷贝到你的 iCloud 云盘。特别大的内容会被忽略。",
         checking: "正在检查 iCloud 云盘…",
         noICloudDrive: "这台 Mac 上的 iCloud 云盘已关闭。请在系统设置中打开它以进行同步。",
+        otherAccount: "iCloud 当前登录的 Apple 账户与开启同步时的账户不同，因此同步已暂停。请重新登录该账户，或关闭再打开同步，将此历史记录与新账户同步。",
         unreachable: "Vorssaint 无法访问它在 iCloud 云盘中的文件夹。如果 macOS 询问，请允许访问 iCloud 云盘。",
         syncedFormat: "上次同步：%@",
         otherMacsFormat: "其他 Mac：%d 台",
@@ -337,6 +362,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "正在同步…",
         statusChecking: "正在检查…",
         statusNoICloudDrive: "iCloud 云盘已关闭",
+        statusOtherAccount: "已暂停：其他 Apple 账户",
         statusUnreachable: "无法访问 iCloud 云盘",
         statusHelp: "在这台 Mac 上每次更改后几秒、其他 Mac 的副本到达时，以及至少每分钟同步一次；iCloud 云盘本身也会有延迟。点按可立即同步。"
     )
@@ -352,6 +378,7 @@ extension ClipboardSyncStrings {
         localNote: "開啟同步時，儲存的項目也會拷貝到你的 iCloud 雲碟。過大的內容會被略過。",
         checking: "正在檢查 iCloud 雲碟…",
         noICloudDrive: "這台 Mac 上的 iCloud 雲碟已關閉。請在系統設定中開啟以進行同步。",
+        otherAccount: "iCloud 目前登入的 Apple 帳號與開啟同步時的帳號不同，因此同步已暫停。請重新登入該帳號，或關閉再開啟同步，將此紀錄與新帳號同步。",
         unreachable: "Vorssaint 無法取用它在 iCloud 雲碟中的檔案夾。如果 macOS 詢問，請允許取用 iCloud 雲碟。",
         syncedFormat: "上次同步：%@",
         otherMacsFormat: "其他 Mac：%d 台",
@@ -361,6 +388,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "正在同步…",
         statusChecking: "正在檢查…",
         statusNoICloudDrive: "iCloud 雲碟已關閉",
+        statusOtherAccount: "已暫停：其他 Apple 帳號",
         statusUnreachable: "無法取用 iCloud 雲碟",
         statusHelp: "在這台 Mac 上每次更改後幾秒、其他 Mac 的副本送達時，以及至少每分鐘同步一次；iCloud 雲碟本身也會有延遲。按一下即可立即同步。"
     )
@@ -376,6 +404,7 @@ extension ClipboardSyncStrings {
         localNote: "開啟同步時，儲存的項目亦會拷貝到你的 iCloud 雲碟。過大的內容會被略過。",
         checking: "正在檢查 iCloud 雲碟…",
         noICloudDrive: "這部 Mac 上的 iCloud 雲碟已關閉。請在系統設定中開啟以進行同步。",
+        otherAccount: "iCloud 目前登入的 Apple 帳户與開啟同步時的帳户不同，因此同步已暫停。請重新登入該帳户，或關閉再開啟同步，將此記錄與新帳户同步。",
         unreachable: "Vorssaint 無法取用它在 iCloud 雲碟中的檔案夾。如果 macOS 詢問，請允許取用 iCloud 雲碟。",
         syncedFormat: "上次同步：%@",
         otherMacsFormat: "其他 Mac：%d 部",
@@ -385,6 +414,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "正在同步…",
         statusChecking: "正在檢查…",
         statusNoICloudDrive: "iCloud 雲碟已關閉",
+        statusOtherAccount: "已暫停：其他 Apple 帳户",
         statusUnreachable: "無法取用 iCloud 雲碟",
         statusHelp: "在這部 Mac 上每次更改後幾秒、其他 Mac 的副本送達時，以及至少每分鐘同步一次；iCloud 雲碟本身亦會有延遲。按一下即可立即同步。"
     )
@@ -400,6 +430,7 @@ extension ClipboardSyncStrings {
         localNote: "Поки синхронізацію ввімкнено, збережені елементи також копіюються у ваш iCloud Drive. Надто великі елементи ігноруються.",
         checking: "Перевірка iCloud Drive…",
         noICloudDrive: "iCloud Drive вимкнено на цьому Mac. Увімкніть його в Системних параметрах, щоб синхронізувати.",
+        otherAccount: "Синхронізацію призупинено, бо в iCloud виконано вхід в інший обліковий запис Apple, ніж той, з яким її було ввімкнено. Знову увійдіть у той обліковий запис або вимкніть і ввімкніть синхронізацію, щоб синхронізувати цю історію з новим.",
         unreachable: "Vorssaint не може відкрити свою папку в iCloud Drive. Якщо macOS запитає, дозвольте доступ до iCloud Drive.",
         syncedFormat: "Остання синхронізація: %@",
         otherMacsFormat: "Інших Mac: %d",
@@ -409,6 +440,7 @@ extension ClipboardSyncStrings {
         statusSyncing: "Синхронізація…",
         statusChecking: "Перевірка…",
         statusNoICloudDrive: "iCloud Drive вимкнено",
+        statusOtherAccount: "Призупинено: інший обліковий запис Apple",
         statusUnreachable: "Немає доступу до iCloud Drive",
         statusHelp: "Синхронізує через кілька секунд після кожної зміни на цьому Mac, коли надходить копія з іншого Mac, і щонайменше раз на хвилину; iCloud Drive додає власну затримку. Натисніть, щоб синхронізувати зараз."
     )

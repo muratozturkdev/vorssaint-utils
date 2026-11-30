@@ -481,3 +481,85 @@ enum ClipboardHistorySync {
         entries.compactMap { $0.kind == .image && $0.imageFile == pendingImageFile ? $0.imageHash : nil }
     }
 }
+
+/// What this Mac remembers about sync between launches, bound to the Apple
+/// Account sync was turned on in: its deletions and pin changes, plus those
+/// adopted from the other Macs, belong to that account's iCloud Drive, and
+/// so does the file this Mac wrote there. iCloud Drive keeps the same folder
+/// whichever account is signed in, so the account is told apart by
+/// `ClipboardHistorySync.accountIdentifier(token:)`.
+struct ClipboardHistorySyncState: Codable, Equatable {
+    /// The account sync works with; nil until the first look reads it.
+    var account: String?
+    var deleted: [String: Date] = [:]
+    var pinChanges: [String: Date] = [:]
+    /// Accounts whose iCloud Drive still holds this Mac's file after sync
+    /// was turned off there. Each is cleaned up only while it is signed in.
+    var pendingRemovals: Set<String> = []
+
+    init(account: String? = nil, deleted: [String: Date] = [:], pinChanges: [String: Date] = [:],
+         pendingRemovals: Set<String> = []) {
+        self.account = account
+        self.deleted = deleted
+        self.pinChanges = pinChanges
+        self.pendingRemovals = pendingRemovals
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case account, deleted, pinChanges, pendingRemovals
+    }
+
+    /// A file saved before sync knew its account has only the clocks; they
+    /// are kept, and the next look binds them to the account signed in.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        account = try container.decodeIfPresent(String.self, forKey: .account)
+        deleted = try container.decodeIfPresent([String: Date].self, forKey: .deleted) ?? [:]
+        pinChanges = try container.decodeIfPresent([String: Date].self, forKey: .pinChanges) ?? [:]
+        pendingRemovals = try container.decodeIfPresent(Set<String>.self, forKey: .pendingRemovals) ?? []
+    }
+
+    enum Look: Equatable {
+        /// The signed-in account is the one sync works with.
+        case sync
+        /// Another account is signed in: its folder is neither read nor
+        /// written, and nothing from this Mac's history is published there.
+        case paused
+    }
+
+    /// Decides what a look may do in `signedIn`. The first look binds sync
+    /// to that account; turning sync back on in an account whose removal was
+    /// still pending takes the removal back, since its file is written again
+    /// anyway.
+    mutating func begin(in signedIn: String) -> Look {
+        if account == nil { account = signedIn }
+        guard account == signedIn else { return .paused }
+        pendingRemovals.remove(signedIn)
+        return .sync
+    }
+
+    /// Turning sync off: the clocks go, and the account it worked with owes
+    /// the removal of this Mac's file. Turned back on, sync binds anew.
+    mutating func turnOff() {
+        var removals = pendingRemovals
+        if let account { removals.insert(account) }
+        self = ClipboardHistorySyncState(pendingRemovals: removals)
+    }
+
+    /// Whether a removal is owed in the account signed in now.
+    func owesRemoval(in signedIn: String) -> Bool {
+        pendingRemovals.contains(signedIn)
+    }
+
+    mutating func removed(from signedIn: String) {
+        pendingRemovals.remove(signedIn)
+    }
+}
+
+extension ClipboardHistorySync {
+    /// The signed-in Apple Account as iCloud tells apps about it: a digest of
+    /// its opaque identity token, so the token itself is never stored.
+    static func accountIdentifier(token: Data) -> String {
+        String(sha256Hex(token).prefix(32))
+    }
+}

@@ -53,6 +53,10 @@ struct ClipboardSyncSettingsSection: View {
             Label(text.noICloudDrive, systemImage: "icloud.slash")
                 .font(.caption)
                 .foregroundStyle(.orange)
+        case .otherAccount:
+            Label(text.otherAccount, systemImage: "pause.circle")
+                .font(.caption)
+                .foregroundStyle(.orange)
         case .unreachable:
             Label(text.unreachable, systemImage: "exclamationmark.icloud")
                 .font(.caption)

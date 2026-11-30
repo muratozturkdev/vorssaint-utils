@@ -386,7 +386,7 @@ final class ScreenshotService: ObservableObject {
 
     // MARK: - Routing
 
-    /// Where a direct save landed, and which "%#" number it consumed, so a
+    /// Where a direct save landed, and which "%#" number it consumed — so a
     /// later Trash can remove the file and, if applicable, give exactly that
     /// number back.
     private struct SaveOutcome {
@@ -407,8 +407,10 @@ final class ScreenshotService: ObservableObject {
     /// the captures that open straight in the editor, where no preview button
     /// exists to reach for.
     private func route(_ capture: ScreenshotSelectionController.Capture) {
-        beginLatestCapture(capture)
+        // Named first, so the latest capture kept for the shortcuts and the
+        // history entry carry the app too.
         let capture = Self.attributingSource(capture)
+        beginLatestCapture(capture)
         // The island's companion blinks hard, as a flash, if it is there to see.
         NotchService.shared.reactMascot(.flash, patience: 1)
         preview?.close()
@@ -442,13 +444,13 @@ final class ScreenshotService: ObservableObject {
 
     /// Names the app the picture shows, so its copy credits that app: the
     /// topmost window at the middle of the area, read once the surface is
-    /// gone. A window capture already names its own window's app.
+    /// gone. A window capture already names its own window's app, or none.
     private static func attributingSource(
         _ capture: ScreenshotSelectionController.Capture) -> ScreenshotSelectionController.Capture {
-        guard capture.sourceBundleID == nil, capture.anchorRect != .zero else { return capture }
+        guard capture.source == .needsLookup else { return capture }
         var capture = capture
-        capture.sourceBundleID = ScreenshotCaptureEngine.ownerBundleID(
-            at: CGPoint(x: capture.anchorRect.midX, y: capture.anchorRect.midY))
+        capture.source = .known(capture.anchorRect == .zero ? nil : ScreenshotCaptureEngine.ownerBundleID(
+            at: CGPoint(x: capture.anchorRect.midX, y: capture.anchorRect.midY)))
         return capture
     }
 
@@ -549,8 +551,8 @@ final class ScreenshotService: ObservableObject {
                     saved = result.outcome
                     return result.copied ? [.save, .copy] : [.save]
                 case .discard:
-                    // If this capture was already written to disk, whether
-                    // by the default action or a manual Save, Trash should
+                    // If this capture was already written to disk — whether
+                    // by the default action or a manual Save — Trash should
                     // undo that rather than leave an orphaned file behind.
                     // Into the actual Trash: the person may be discarding a
                     // file the HUD just announced as saved.
@@ -846,7 +848,7 @@ final class ScreenshotService: ObservableObject {
                 return
             }
             guard ScreenshotEditorController.copyFile(output.0, payload: output.1,
-                                                      imageOnly: imageOnly, source: capture.sourceBundleID)
+                                                       imageOnly: imageOnly, source: capture.sourceBundleID)
             else {
                 if let url = output.0 { try? FileManager.default.removeItem(at: url) }
                 NSSound.beep()
@@ -1005,7 +1007,8 @@ final class ScreenshotService: ObservableObject {
         let payload = file.format == .png
             ? ScreenshotEditorController.clipboardPayload(from: export, png: file.data)
             : ScreenshotEditorController.clipboardPayload(from: export)
-        let copied = ScreenshotEditorController.copyFile(url, payload: payload, source: capture.sourceBundleID)
+        let copied = ScreenshotEditorController.copyFile(url, payload: payload,
+                                                         source: capture.sourceBundleID)
         let format = copied ? strings.savedAndCopiedHUDFormat : strings.savedHUDFormat
         QuickToolHUD.show(icon: "camera.viewfinder",
                           message: String(format: format,
@@ -1159,7 +1162,7 @@ final class ScreenshotService: ObservableObject {
     }
 
     /// Gives a consumed "%#" number back after its save failed or was
-    /// deleted, but only while nothing else advanced the sequence since,
+    /// deleted — but only while nothing else advanced the sequence since,
     /// so a rewind can never undo another capture's number.
     static func rewindNumberSequence(toReuse consumed: Int) {
         let defaults = UserDefaults.standard
@@ -1188,6 +1191,12 @@ enum ScreenshotLastCaptureStore {
         return base
             .appendingPathComponent(bundleID, isDirectory: true)
             .appendingPathComponent("LatestScreenshot.png")
+    }
+
+    /// The app the stored picture shows, so a reopened capture's copy still
+    /// names it. Absent when there is none to name.
+    private static var sourceURL: URL? {
+        fileURL?.deletingLastPathComponent().appendingPathComponent("LatestScreenshot.source")
     }
 
     /// Present while the stored capture was discarded or went through an
@@ -1230,9 +1239,16 @@ enum ScreenshotLastCaptureStore {
                 try FileManager.default.createDirectory(
                     at: fileURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true)
+                // The old app goes first, so an interrupted write leaves a
+                // picture that names no app rather than another picture's.
+                if let sourceURL { try? FileManager.default.removeItem(at: sourceURL) }
                 try data.write(to: fileURL, options: .atomic)
+                if let sourceURL, let bundleID = capture.sourceBundleID {
+                    try Data(bundleID.utf8).write(to: sourceURL, options: .atomic)
+                }
                 guard isCurrent(operation) else {
                     try? FileManager.default.removeItem(at: fileURL)
+                    if let sourceURL { try? FileManager.default.removeItem(at: sourceURL) }
                     return
                 }
                 finish(operation, fileURL: fileURL, removeFile: false)
@@ -1257,7 +1273,9 @@ enum ScreenshotLastCaptureStore {
         else { return nil }
         let imageOptions = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
         guard let image = CGImageSourceCreateImageAtIndex(source, 0, imageOptions) else { return nil }
-        return ScreenshotSelectionController.Capture(image: image, scale: scale, anchorRect: .zero)
+        let bundleID = sourceURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+        return ScreenshotSelectionController.Capture(image: image, scale: scale, anchorRect: .zero,
+                                                     source: .known(bundleID))
     }
 
     static func clear() {
@@ -1266,6 +1284,7 @@ enum ScreenshotLastCaptureStore {
         pendingCapture = nil
         stateLock.unlock()
         if let withheldURL { try? FileManager.default.removeItem(at: withheldURL) }
+        if let sourceURL { try? FileManager.default.removeItem(at: sourceURL) }
         guard let fileURL else { return }
         try? FileManager.default.removeItem(at: fileURL)
     }
@@ -1280,6 +1299,7 @@ enum ScreenshotLastCaptureStore {
         guard isCurrent(operation) else { return }
         if removeFile {
             try? FileManager.default.removeItem(at: fileURL)
+            if let sourceURL { try? FileManager.default.removeItem(at: sourceURL) }
         }
         stateLock.lock()
         if generation == operation {

@@ -3,6 +3,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -333,8 +334,26 @@ struct ClipboardHistoryEntry: Codable, Equatable, Identifiable {
         }
     }
 
-    /// What the search box can match. Image entries carry the localized label
-    /// plus dimensions so typing "image"/"imagem" finds them.
+    /// How much of an entry the search index folds. A saved document can run
+    /// to `ClipboardHistoryEditing.maxCharacters`, and folding all of it for
+    /// every rebuild of the history's search cache cost tens of megabytes and
+    /// hundreds of milliseconds for a handful of long entries. The index
+    /// covers the opening of each entry; the deferred pass in
+    /// `ClipboardHistoryService` covers the rest of the text.
+    static let indexCharacters = 4_096
+
+    /// `text` cut to `limit` grapheme clusters, without splitting a Character,
+    /// plus whether anything was cut.
+    static func indexedText(_ text: String, limit: Int = indexCharacters) -> (text: String, isTruncated: Bool) {
+        // Native strings count UTF-8 bytes without walking the text, and a
+        // grapheme cluster is never fewer than one byte, so a text within the
+        // byte limit is within the character limit too.
+        guard text.utf8.count > limit else { return (text, false) }
+        let end = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex) ?? text.endIndex
+        return end == text.endIndex ? (text, false) : (String(text[..<end]), true)
+    }
+
+    /// Includes the localized image label and dimensions for image entries.
     func searchableText(imageLabel: String) -> String {
         let content: String
         switch kind {
@@ -425,8 +444,9 @@ enum ClipboardHistoryEditing {
         return moved == entries ? nil : moved
     }
 
-    /// A copy taken again is rebuilt from what was read, but the name and
-    /// the group the user gave it are theirs and stay with it.
+    /// A copy taken again is rebuilt from what was read, but the name the
+    /// user gave it and the group they filed it under are theirs: the name
+    /// stays with it, and the group while it is pinned.
     static func keepingUserChoices(of existing: ClipboardHistoryEntry,
                                    in recopied: ClipboardHistoryEntry) -> ClipboardHistoryEntry {
         var entry = recopied
@@ -666,41 +686,61 @@ enum ClipboardImageRecognition {
 }
 
 struct ClipboardHistorySearchFolded: Equatable {
-    let searchableText: String
+    /// Shares the source string with the entry so an unchanged entry can reuse its fold without copying a prefix.
+    let source: String
     let normalizedText: String
-    let words: Set<String>
+    /// The words of `normalizedText`, or nil when the index is only the
+    /// opening of a longer text. A truncated word set would rank a match that
+    /// happens to fall on a word boundary deep inside a document as a whole
+    /// word hit over the same match in a short entry.
+    let words: Set<String>?
+    /// Whether the index covers the whole entry.
+    let isComplete: Bool
 
-    init(searchableText: String) {
-        self.searchableText = searchableText
-        let folded = ClipboardHistorySearch.normalized(searchableText)
+    init(source: String, limit: Int = ClipboardHistoryEntry.indexCharacters) {
+        self.source = source
+        let indexed = ClipboardHistoryEntry.indexedText(source, limit: limit)
+        isComplete = !indexed.isTruncated
+        let folded = ClipboardHistorySearch.normalized(indexed.text)
         self.normalizedText = folded
-        self.words = ClipboardHistorySearch.words(in: folded)
+        self.words = isComplete ? ClipboardHistorySearch.words(in: folded) : nil
     }
 }
 
 struct ClipboardHistorySearchCandidate: Equatable {
     var index: Int
-    var text: String {
-        didSet {
-            normalizedText = ClipboardHistorySearch.normalized(text)
-            words = ClipboardHistorySearch.words(in: normalizedText)
-        }
-    }
     var isPinned: Bool
+    /// True when the entry runs past `ClipboardHistoryEntry.indexCharacters`,
+    /// so `normalizedText` covers only its opening and a match further in
+    /// needs the service's deferred full-text pass.
+    let isIndexTruncated: Bool
     private(set) var normalizedText: String
-    private(set) var words: Set<String>
+    private(set) var words: Set<String>?
 
+    init(index: Int,
+         isPinned: Bool,
+         normalizedText: String,
+         words: Set<String>?,
+         isIndexTruncated: Bool) {
+        self.index = index
+        self.isPinned = isPinned
+        self.normalizedText = normalizedText
+        self.words = words
+        self.isIndexTruncated = isIndexTruncated
+    }
+
+    /// A candidate folded from scratch in one call, for tests and one-off
+    /// comparisons against the cached index.
     init(index: Int,
          text: String,
          isPinned: Bool,
-         normalizedText: String? = nil,
-         words: Set<String>? = nil) {
-        self.index = index
-        self.text = text
-        self.isPinned = isPinned
-        let folded = normalizedText ?? ClipboardHistorySearch.normalized(text)
-        self.normalizedText = folded
-        self.words = words ?? ClipboardHistorySearch.words(in: folded)
+         limit: Int = ClipboardHistoryEntry.indexCharacters) {
+        let folded = ClipboardHistorySearchFolded(source: text, limit: limit)
+        self.init(index: index,
+                  isPinned: isPinned,
+                  normalizedText: folded.normalizedText,
+                  words: folded.words,
+                  isIndexTruncated: !folded.isComplete)
     }
 }
 
@@ -732,20 +772,20 @@ struct ClipboardHistorySearchCache {
         nextFolded.reserveCapacity(entries.count)
 
         let candidates = entries.enumerated().map { index, entry in
-            let searchable = entry.searchableText(imageLabel: imageLabel)
+            let source = entry.searchableText(imageLabel: imageLabel)
             let folded: ClipboardHistorySearchFolded
-            if let existing = foldedEntries[entry.id], existing.searchableText == searchable {
+            if let existing = foldedEntries[entry.id], existing.source == source {
                 folded = existing
             } else {
-                folded = ClipboardHistorySearchFolded(searchableText: searchable)
+                folded = ClipboardHistorySearchFolded(source: source)
                 foldCount += 1
             }
             nextFolded[entry.id] = folded
             return ClipboardHistorySearchCandidate(index: index,
-                                                   text: searchable,
                                                    isPinned: entry.isPinned,
                                                    normalizedText: folded.normalizedText,
-                                                   words: folded.words)
+                                                   words: folded.words,
+                                                   isIndexTruncated: !folded.isComplete)
         }
 
         foldedEntries = nextFolded
@@ -768,7 +808,7 @@ struct ClipboardHistorySearchCache {
         retained.reserveCapacity(foldedEntries.count)
         for entry in entries {
             if let existing = foldedEntries[entry.id],
-               existing.searchableText == entry.searchableText(imageLabel: label) {
+               existing.source == entry.searchableText(imageLabel: label) {
                 retained[entry.id] = existing
             }
         }
@@ -787,30 +827,33 @@ struct ClipboardHistorySearchCache {
     }
 }
 
+enum ClipboardHistorySearchSurface: Hashable { case quick, view(UUID), commandBar }
+typealias ClipboardHistorySearchResults = (query: String, stamp: Int, imageLabel: String, result: [ClipboardHistoryEntry])
+
 enum ClipboardHistorySearch {
     static func rankedIndexes(candidates: [ClipboardHistorySearchCandidate],
-                              matching query: String) -> [Int] {
+                              matching query: String,
+                              completeText: ((Int) -> String)? = nil,
+                              isCancelled: () -> Bool = { false }) -> [Int] {
         let normalizedQuery = normalized(query)
         let tokens = queryTokens(normalizedQuery)
         guard !tokens.isEmpty else { return candidates.map(\.index) }
 
-        return candidates
-            .compactMap { candidate -> (index: Int, score: Int, originalOrder: Int)? in
-                let text = candidate.normalizedText
-                guard tokens.allSatisfy({ text.contains($0) }) else { return nil }
-                return (candidate.index,
-                        score(for: text,
-                              words: candidate.words,
-                              normalizedQuery: normalizedQuery,
-                              tokens: tokens,
-                              isPinned: candidate.isPinned),
-                        candidate.index)
-            }
-            .sorted {
-                if $0.score != $1.score { return $0.score > $1.score }
-                return $0.originalOrder < $1.originalOrder
-            }
-            .map(\.index)
+        var matches: [(index: Int, score: Int)] = []
+        for candidate in candidates {
+            if isCancelled() { return [] }
+            // Hold at most one document's full fold and word set during the background pass.
+            let full = candidate.isIndexTruncated ? completeText.map { normalized($0(candidate.index)) } : nil
+            let text = full ?? candidate.normalizedText
+            guard tokens.allSatisfy({ text.contains($0) }) else { continue }
+            if isCancelled() { return [] }
+            let score = score(for: text, words: full.map { words(in: $0) } ?? candidate.words,
+                              normalizedQuery: normalizedQuery, tokens: tokens, isPinned: candidate.isPinned)
+            matches.append((candidate.index, score))
+        }
+        return matches.sorted {
+            $0.score == $1.score ? $0.index < $1.index : $0.score > $1.score
+        }.map(\.index)
     }
 
     static func matches(_ text: String, query: String) -> Bool {
@@ -855,16 +898,23 @@ enum ClipboardHistorySearch {
     }
 
     private static func score(for text: String,
-                              words: Set<String>,
+                              words: Set<String>?,
                               normalizedQuery: String,
                               tokens: [String],
                               isPinned: Bool) -> Int {
         var score = isPinned ? 30 : 0
-        if text == normalizedQuery { score += 1_200 }
+        if words != nil && text == normalizedQuery { score += 1_200 }
         if text.hasPrefix(normalizedQuery) { score += 900 }
         if text.contains(normalizedQuery) { score += 700 }
 
         for token in tokens {
+            // Only the opening of a long entry is indexed, so word boundaries
+            // seen there say nothing about the match itself: every token
+            // inside such an entry scores the same flat match.
+            guard let words else {
+                score += 40
+                continue
+            }
             if words.contains(token) {
                 score += 140
             } else if words.contains(where: { $0.hasPrefix(token) }) {
@@ -979,15 +1029,19 @@ enum ClipboardHistoryNavigation {
         return nil
     }
 
-    /// Which way a key turns the shelf's tabs, or nil. Tab and Shift-Tab do
-    /// so always; Command and a side arrow only while the search is empty,
-    /// where they would otherwise move a caret that has nowhere to go.
+    /// Which way a key turns the shelf's group tabs, or nil. Control-Tab and
+    /// Control-Shift-Tab do, as they switch tabs elsewhere on the Mac, and
+    /// Command with a side arrow while the search is empty, where it would
+    /// otherwise move a caret that has nowhere to go. Plain Tab and
+    /// Shift-Tab stay with the window's focus traversal, and with no groups
+    /// there is nothing to turn, so no key is taken at all.
     static func pinboardStep(keyCode: UInt16, modifiers: NSEvent.ModifierFlags,
-                             layout: ClipboardHistoryLayout, queryIsEmpty: Bool) -> Int? {
-        guard layout == .cards else { return nil }
+                             layout: ClipboardHistoryLayout, queryIsEmpty: Bool, hasPinboards: Bool) -> Int? {
+        guard layout == .cards, hasPinboards else { return nil }
         if keyCode == UInt16(kVK_Tab) {
-            if modifiers.isEmpty { return 1 }
-            if modifiers == [.shift] { return -1 }
+            if modifiers == [.control] { return 1 }
+            if modifiers == [.control, .shift] { return -1 }
+            return nil
         }
         guard queryIsEmpty, modifiers == [.command] else { return nil }
         if keyCode == UInt16(kVK_RightArrow) { return 1 }
@@ -1121,6 +1175,36 @@ enum ClipboardHistoryCapturePolicy {
 }
 
 enum ClipboardHistoryPasteboardText {
+    /// RTFD and HTML can describe a copied image too. Look for cells on a
+    /// single item before preferring its text over the bitmap. Refs #3818.
+    static func cellText(from pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> String? {
+        let tabular = types.first { $0 == .tabularText || $0.rawValue == "public.tab-separated-values-text" }
+        let hasPreview = types.contains(.tiff) || types.contains(.png)
+        guard tabular != nil || (hasPreview && types.contains(.html) && types.contains(.string)),
+              let items = pasteboard.pasteboardItems, items.count == 1, let item = items.first
+        else { return nil }
+        if tabular == nil {
+            guard let html = item.string(forType: .html), containsHTMLCells(html) else { return nil }
+        }
+        func nonblankText(_ type: NSPasteboard.PasteboardType) -> String? {
+            guard let text = item.string(forType: type),
+                  text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return nil }
+            return text
+        }
+        return tabular.flatMap(nonblankText) ?? nonblankText(.string)
+    }
+
+    static func containsHTMLCells(_ html: String) -> Bool {
+        // Inspect the markup without rendering HTML or loading its resources.
+        // An image can itself be wrapped in a layout table.
+        let options: String.CompareOptions = [.regularExpression, .caseInsensitive]
+        guard let table = html.range(of: #"<table(?=[\s>])"#, options: options),
+              let row = html.range(of: #"<tr(?=[\s>])"#, options: options, range: table.upperBound..<html.endIndex),
+              html.range(of: #"<t[dh](?=[\s>])"#, options: options, range: row.upperBound..<html.endIndex) != nil
+        else { return false }
+        return html.range(of: #"<(?:img|picture|svg)(?=[\s/>])"#, options: options) == nil
+    }
+
     static func preferredText(webURLString: String?, plainText: String?) -> String? {
         let plain = trimmed(plainText)
         if let plain,
@@ -1296,11 +1380,18 @@ enum ClipboardHistorySensitiveText {
 }
 
 enum ClipboardHistoryImageSupport {
-    static func editorImage(for entry: ClipboardHistoryEntry, directory: URL) -> NSImage? {
+    /// The stored picture of an image entry: a single file name inside the
+    /// image store, never a path that leads out of it. The image editor and
+    /// a dragged card both find the picture through here.
+    static func storedImageURL(for entry: ClipboardHistoryEntry, directory: URL) -> URL? {
         guard entry.kind == .image, let name = entry.imageFile,
               !name.isEmpty, (name as NSString).lastPathComponent == name
         else { return nil }
-        return NSImage(contentsOf: directory.appendingPathComponent(name))
+        return directory.appendingPathComponent(name)
+    }
+
+    static func editorImage(for entry: ClipboardHistoryEntry, directory: URL) -> NSImage? {
+        storedImageURL(for: entry, directory: directory).flatMap { NSImage(contentsOf: $0) }
     }
 
     static let imageExtensions: Set<String> = [
@@ -1472,7 +1563,9 @@ enum ClipboardEntryDrag {
             }
             provider.registerObject(entry.text as NSString, visibility: .all)
         case .image:
-            if let name = entry.imageFile, let source = imageDirectory?.appendingPathComponent(name) {
+            // A stale or damaged entry offers no picture, so other apps
+            // decline the drop; the shelf's own group tabs still take it.
+            if let source = storedImage(for: entry, imageDirectory: imageDirectory) {
                 let fileName = ScreenshotSupport.fileName(
                     prefix: FeatureStrings.clipboard(L10n.shared.language).imageEntryLabel,
                     date: entry.copiedAt)
@@ -1480,8 +1573,12 @@ enum ClipboardEntryDrag {
                 provider.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier,
                                                     fileOptions: [], visibility: .all) { completion in
                     do {
-                        let copy = try ScreenshotSupport.temporaryDragFile(
-                            data: try Data(contentsOf: source), name: fileName)
+                        // Checked again at the drop, which comes later: the
+                        // history may have let the picture go meanwhile.
+                        guard let data = storedPNGData(at: source) else {
+                            throw CocoaError(.fileReadCorruptFile)
+                        }
+                        let copy = try ScreenshotSupport.temporaryDragFile(data: data, name: fileName)
                         // The receiver reads the file after the gesture ends.
                         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 60 * 60) {
                             try? FileManager.default.removeItem(at: copy.deletingLastPathComponent())
@@ -1504,6 +1601,29 @@ enum ClipboardEntryDrag {
             return nil
         }
         return provider
+    }
+
+    /// The picture a dragged image card hands out: the entry's stored file,
+    /// found the way the image editor finds it, while it is still a regular
+    /// file there. Nil for any other entry, or a stale or invalid one.
+    static func storedImage(for entry: ClipboardHistoryEntry, imageDirectory: URL?) -> URL? {
+        guard let imageDirectory,
+              let url = ClipboardHistoryImageSupport.storedImageURL(for: entry, directory: imageDirectory),
+              (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+        else { return nil }
+        return url
+    }
+
+    /// The stored file's bytes, only while they still are a PNG picture,
+    /// which is what the drag promised.
+    static func storedPNGData(at url: URL) -> Data? {
+        guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let data = try? Data(contentsOf: url),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) > 0,
+              CGImageSourceGetType(source) as String? == UTType.png.identifier
+        else { return nil }
+        return data
     }
 
     /// One dragging item per file of a card holding several, which a single
@@ -1576,9 +1696,11 @@ enum ClipboardRichTextStore {
     }()
 
     /// Writes the RTF for an entry and returns its file name, or nil when it
-    /// is too big, unreadable as RTF, or cannot be written.
-    static func store(_ data: Data, for id: UUID) -> String? {
-        guard data.count <= maxBytes, NSAttributedString(rtf: data, documentAttributes: nil) != nil,
+    /// is too big, unreadable as RTF, reads as other text than the entry's,
+    /// or cannot be written.
+    static func store(_ data: Data, for id: UUID, plainText: String) -> String? {
+        guard data.count <= maxBytes, let rich = NSAttributedString(rtf: data, documentAttributes: nil),
+              reads(rich, as: plainText),
               let directory, PrivateFileStore.createDirectory(at: directory) else { return nil }
         let name = "\(id.uuidString).rtf"
         do {
@@ -1589,6 +1711,20 @@ enum ClipboardRichTextStore {
         cache.removeObject(forKey: name as NSString)
         displayCache.removeObject(forKey: name as NSString)
         return name
+    }
+
+    /// The formatting is kept only when it carries the very text the entry
+    /// saved, which is the text that passed the sensitive-text filter, so a
+    /// formatted paste never brings back text the card does not show. Line
+    /// endings and the space around the text may differ; any other
+    /// difference keeps the entry plain.
+    static func reads(_ rich: NSAttributedString, as plainText: String) -> Bool {
+        func normalized(_ text: String) -> String {
+            text.replacingOccurrences(of: "\r\n", with: "\n")
+                .replacingOccurrences(of: "\r", with: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return normalized(rich.string) == normalized(plainText)
     }
 
     static func attributedString(named name: String) -> NSAttributedString? {
@@ -1653,5 +1789,121 @@ enum ClipboardRichTextStore {
                                   ?? NSFont.systemFont(ofSize: size), range: range)
         }
         return text
+    }
+}
+
+/// The turn taking of a paste stack, apart from AppKit: which entry is on
+/// the clipboard, which Command-V counts as its turn, and when the next
+/// entry takes its place. A turn names its stack and its entry, so a late
+/// one never advances another stack or a second entry.
+struct ClipboardPasteStack {
+    /// A Command-V taken as the turn of the entry on the clipboard, done
+    /// once the app pasting has read it.
+    struct Turn: Equatable {
+        let session: Int
+        let id: UUID
+        let changeCount: Int
+    }
+
+    enum Claim: Equatable {
+        /// Nothing to take: no entry of the stack is on the clipboard yet,
+        /// or its turn is taken already.
+        case ignored
+        /// The clipboard holds something copied elsewhere since; the stack
+        /// ends and leaves it alone.
+        case external
+        case turn(Turn)
+    }
+
+    enum Advance: Equatable {
+        /// The turn belongs to an ended stack or to an entry already done.
+        case stale
+        /// The clipboard changed elsewhere meanwhile; the stack ended.
+        case external
+        /// The entry to put on the clipboard next.
+        case next(UUID)
+        /// The last entry was pasted; the stack ended.
+        case finished
+    }
+
+    /// What is left, in the order it pastes.
+    private(set) var ids: [UUID] = []
+    /// How many entries the stack has held, for its progress.
+    private(set) var total = 0
+    /// Moves on with every start and end.
+    private(set) var session = 0
+    /// The first entry once its write landed, with the clipboard's change
+    /// count right after: the only clipboard a Command-V takes as a turn.
+    private(set) var loaded: (id: UUID, changeCount: Int)?
+    private(set) var claimed: Turn?
+
+    var isActive: Bool { !ids.isEmpty }
+
+    mutating func start(with id: UUID) {
+        session += 1
+        ids = [id]
+        total = 1
+        loaded = nil
+        claimed = nil
+    }
+
+    /// False when there is no stack or the entry is in it already.
+    @discardableResult
+    mutating func append(_ id: UUID) -> Bool {
+        guard isActive, !ids.contains(id) else { return false }
+        ids.append(id)
+        total += 1
+        return true
+    }
+
+    /// Entries no longer in the history drop out, before the next is written.
+    mutating func keepOnly(_ existing: Set<UUID>) {
+        guard claimed == nil else { return }
+        ids.removeAll { !existing.contains($0) }
+        if loaded.map({ ids.first != $0.id }) == true { loaded = nil }
+    }
+
+    /// The write of `id` for the stack `session` landed.
+    mutating func didLoad(_ id: UUID, session: Int, changeCount: Int) {
+        guard session == self.session, ids.first == id else { return }
+        loaded = (id, changeCount)
+    }
+
+    /// A Command-V in another app, with the clipboard's change count then.
+    mutating func claimTurn(changeCount: Int) -> Claim {
+        guard isActive, claimed == nil, let loaded, loaded.id == ids.first else { return .ignored }
+        guard changeCount == loaded.changeCount else {
+            end()
+            return .external
+        }
+        let turn = Turn(session: session, id: loaded.id, changeCount: changeCount)
+        claimed = turn
+        return .turn(turn)
+    }
+
+    /// Completes a claimed turn, checking the clipboard is still the
+    /// stack's own before the next entry replaces it.
+    mutating func advance(_ turn: Turn, changeCount: Int) -> Advance {
+        guard claimed == turn, turn.session == session, ids.first == turn.id else { return .stale }
+        claimed = nil
+        guard changeCount == turn.changeCount else {
+            end()
+            return .external
+        }
+        ids.removeFirst()
+        loaded = nil
+        guard let next = ids.first else {
+            end()
+            return .finished
+        }
+        return .next(next)
+    }
+
+    mutating func end() {
+        session += 1
+        ids = []
+        total = 0
+        loaded = nil
+        claimed = nil
     }
 }

@@ -34,9 +34,12 @@ enum QuickToolHUD {
     }
 
     /// `detail` is a preview of what was copied, shown under the message.
-    static func show(icon: String, message: String, swatch: NSColor? = nil, detail: String? = nil) {
+    static func show(icon: String, message: String, swatch: NSColor? = nil, showsFullMessage: Bool = false,
+                     detail: String? = nil) {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { show(icon: icon, message: message, swatch: swatch, detail: detail) }
+            DispatchQueue.main.async {
+                show(icon: icon, message: message, swatch: swatch, showsFullMessage: showsFullMessage, detail: detail)
+            }
             return
         }
         let content = HStack(spacing: 8) {
@@ -64,10 +67,14 @@ enum QuickToolHUD {
                     // Truncating at the tail rather than the middle so that the
                     // ellipsis is always drawn: a value whose first paragraph ends
                     // on the second line is cut at a line break, not inside one,
-                    // and middle truncation leaves no mark at all there, so the
-                    // preview would read as the whole of what was copied.
-                    .lineLimit(2)
+                    // and middle truncation leaves no mark at all there — the
+                    // preview then reads as the whole of what was copied.
+                    .lineLimit(showsFullMessage ? nil : 2)
                     .truncationMode(.tail)
+                    // The hosting panel measures its ideal size before showing.
+                    // Give full instructions a width at which Text can wrap.
+                    .fixedSize(horizontal: false, vertical: showsFullMessage)
+                    .frame(width: showsFullMessage ? messageWidthLimit : nil, alignment: .leading)
                     .frame(maxWidth: messageWidthLimit, alignment: .leading)
                 detailText(detail)
             }
@@ -78,7 +85,7 @@ enum QuickToolHUD {
         .accessibilityElement(children: .combine)
 
         // A preview takes a moment longer to read than a word.
-        present(AnyView(content), dismissAfter: detail == nil ? 1.5 : 3)
+        present(AnyView(content), dismissAfter: showsFullMessage ? 4 : (detail == nil ? 1.5 : 3))
         announce(message, detail: detail)
     }
 
