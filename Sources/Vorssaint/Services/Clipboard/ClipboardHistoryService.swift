@@ -1327,6 +1327,7 @@ final class ClipboardHistoryService: ObservableObject {
         ClipboardImageStore.cleanup(keeping: Set(entries.compactMap(\.imageFile)),
                                     filePaths: Set(entries.flatMap(\.filePaths)))
         ClipboardRichTextStore.cleanup(keeping: Set(entries.compactMap(\.richTextFile)))
+        ClipboardLinkPreviewStore.cleanup(keepingLinksOf: entries)
         // A history read from the legacy blob migrates right away instead of
         // waiting for the next copy: launching once is enough to leave
         // UserDefaults behind.
@@ -1370,6 +1371,7 @@ final class ClipboardHistoryService: ObservableObject {
                     ClipboardImageStore.cleanup(keeping: Set(self.entries.compactMap(\.imageFile)),
                                                 filePaths: Set(self.entries.flatMap(\.filePaths)))
                     ClipboardRichTextStore.cleanup(keeping: Set(self.entries.compactMap(\.richTextFile)))
+                    ClipboardLinkPreviewStore.cleanup(keepingLinksOf: self.entries)
                 }
             }
             guard let url = Self.storeURL else {
