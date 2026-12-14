@@ -36,11 +36,14 @@ extension FeatureStrings {
     static func clipboardSync(_ language: AppLanguage) -> ClipboardSyncStrings {
         switch language {
         case .enUS: return .enUS
+        case .nl: return .nl
         case .ptBR: return .ptBR
         case .tr: return .tr
         case .ru: return .ru
         case .es: return .es
+        case .ca: return .ca
         case .sk: return .sk
+        case .cs: return .cs
         case .de: return .de
         case .fr: return .fr
         case .it: return .it
@@ -79,6 +82,32 @@ extension ClipboardSyncStrings {
         statusOtherAccount: "Paused: different Apple Account",
         statusUnreachable: "Can’t reach iCloud Drive",
         statusHelp: "Syncs a few seconds after each change on this Mac, when another Mac’s copy arrives, and at least once a minute; iCloud Drive adds its own delay. Click to sync now."
+    )
+
+    static let nl = ClipboardSyncStrings(
+        enable: "Synchroniseer de geschiedenis met je andere Macs via iCloud",
+        content: "Synchronisatie",
+        textOnly: "Alleen tekst",
+        textAndImages: "Tekst en afbeeldingen",
+        caption: "Onderdelen die je op deze Mac kopieert, verschijnen via een Vorssaint-map in je iCloud Drive ook op je andere Macs die met hetzelfde Apple Account zijn ingelogd. Als je onderdelen verwijdert of wist, verdwijnen ze op elke Mac. Wat de geschiedenis overslaat, wordt nooit gesynchroniseerd, en gekopieerde bestanden en zeer grote onderdelen blijven op deze Mac.",
+        privacyNote: "Gesynchroniseerde onderdelen worden als bestanden in je iCloud Drive bewaard en net zo beschermd als de rest ervan. Als je synchronisatie uitzet, wordt de kopie van deze Mac daar verwijderd; je andere Macs houden wat ze al hebben ontvangen.",
+        historyCaption: "Bewaart gekopieerde tekst voor later gebruik, op deze Mac en je andere Macs. De geschiedenis kan op elk moment worden gewist.",
+        localNote: "Bewaarde onderdelen worden ook naar je iCloud Drive gekopieerd zolang synchronisatie aanstaat. Zeer grote onderdelen worden genegeerd.",
+        checking: "iCloud Drive controleren…",
+        noICloudDrive: "iCloud Drive staat uit op deze Mac. Zet het aan in Systeeminstellingen om te synchroniseren.",
+        otherAccount: "De synchronisatie is gepauzeerd omdat iCloud is ingelogd met een ander Apple Account dan waarmee de synchronisatie is aangezet. Log weer in met dat account, of zet de synchronisatie uit en weer aan om deze geschiedenis met het nieuwe account te synchroniseren.",
+        unreachable: "Vorssaint kan zijn map in iCloud Drive niet bereiken. Als macOS erom vroeg, geef dan toegang tot iCloud Drive.",
+        syncedFormat: "Laatst gesynchroniseerd om %@",
+        otherMacsFormat: "Andere Macs: %d",
+        statusLabel: "iCloud-synchronisatie",
+        statusSyncedFormat: "Gesynchroniseerd %@",
+        statusJustNow: "Zojuist gesynchroniseerd",
+        statusSyncing: "Synchroniseren…",
+        statusChecking: "Controleren…",
+        statusNoICloudDrive: "iCloud Drive staat uit",
+        statusOtherAccount: "Gepauzeerd: ander Apple Account",
+        statusUnreachable: "iCloud Drive niet bereikbaar",
+        statusHelp: "Synchroniseert een paar seconden na elke wijziging op deze Mac, wanneer de kopie van een andere Mac binnenkomt, en minstens eens per minuut; iCloud Drive voegt zijn eigen vertraging toe. Klik om nu te synchroniseren."
     )
 
     static let ptBR = ClipboardSyncStrings(
@@ -185,6 +214,32 @@ extension ClipboardSyncStrings {
         statusHelp: "Sincroniza unos segundos después de cada cambio en este Mac, cuando llega la copia de otro Mac y al menos una vez por minuto; iCloud Drive añade su propio retraso. Haz clic para sincronizar ahora."
     )
 
+    static let ca = ClipboardSyncStrings(
+        enable: "Sincronitza l’historial amb els teus altres Mac a través d’iCloud",
+        content: "Sincronització",
+        textOnly: "Només text",
+        textAndImages: "Text i imatges",
+        caption: "Els ítems que copiïs en aquest Mac també apareixen als teus altres Mac amb la sessió iniciada al mateix compte d’Apple, a través d’una carpeta del Vorssaint a l’iCloud Drive. Si elimines o esborres ítems, desapareixen de tots els Mac. El que l’historial omet no se sincronitza mai, i els arxius copiats i els ítems molt grans es queden en aquest Mac.",
+        privacyNote: "Els ítems sincronitzats es desen com a arxius a l’iCloud Drive i es protegeixen com la resta del seu contingut. Si desactives la sincronització, la còpia d’aquest Mac s’hi elimina; els teus altres Mac conserven el que ja han rebut.",
+        historyCaption: "Desa el text copiat perquè el puguis reutilitzar més tard, en aquest Mac i en els teus altres Mac. Ho pots esborrar quan vulguis.",
+        localNote: "Mentre la sincronització està activada, els ítems desats també es copien a l’iCloud Drive. Els ítems molt grans s’ignoren.",
+        checking: "S’està comprovant l’iCloud Drive…",
+        noICloudDrive: "L’iCloud Drive està desactivat en aquest Mac. Activa’l a Configuració del Sistema per sincronitzar.",
+        otherAccount: "La sincronització està en pausa perquè iCloud té la sessió iniciada amb un compte d’Apple diferent del que es va fer servir per activar-la. Torna a iniciar la sessió amb aquell compte, o desactiva i torna a activar la sincronització per sincronitzar aquest historial amb el compte nou.",
+        unreachable: "El Vorssaint no pot accedir a la seva carpeta de l’iCloud Drive. Si el macOS ho ha demanat, permet l’accés a l’iCloud Drive.",
+        syncedFormat: "Última sincronització a les %@",
+        otherMacsFormat: "Altres Mac: %d",
+        statusLabel: "Sincronització d’iCloud",
+        statusSyncedFormat: "Sincronitzat %@",
+        statusJustNow: "Sincronitzat ara mateix",
+        statusSyncing: "S’està sincronitzant…",
+        statusChecking: "S’està comprovant…",
+        statusNoICloudDrive: "L’iCloud Drive està desactivat",
+        statusOtherAccount: "En pausa: un altre compte d’Apple",
+        statusUnreachable: "No es pot accedir a l’iCloud Drive",
+        statusHelp: "Se sincronitza uns segons després de cada canvi en aquest Mac, quan arriba la còpia d’un altre Mac i almenys un cop per minut; l’iCloud Drive hi afegeix el seu propi retard. Fes clic per sincronitzar ara."
+    )
+
     static let sk = ClipboardSyncStrings(
         enable: "Synchronizovať históriu s ostatnými Macmi cez iCloud",
         content: "Synchronizovať",
@@ -209,6 +264,32 @@ extension ClipboardSyncStrings {
         statusOtherAccount: "Pozastavené: iný Apple účet",
         statusUnreachable: "iCloud Drive nie je dostupný",
         statusHelp: "Synchronizuje pár sekúnd po každej zmene na tomto Macu, keď príde kópia z iného Macu, a aspoň raz za minútu; iCloud Drive pridáva vlastné oneskorenie. Kliknutím synchronizujete hneď."
+    )
+
+    static let cs = ClipboardSyncStrings(
+        enable: "Synchronizovat historii s ostatními Macy přes iCloud",
+        content: "Synchronizace",
+        textOnly: "Pouze text",
+        textAndImages: "Text a obrázky",
+        caption: "Položky zkopírované na tomto Macu se přes složku Vorssaint na vašem iCloud Drivu zobrazí také na ostatních Macích přihlášených ke stejnému Apple účtu. Smazání nebo vymazání položek je odstraní na každém Macu. Nic, co historie vynechává, se nesynchronizuje a zkopírované soubory a příliš velké položky zůstávají na tomto Macu.",
+        privacyNote: "Synchronizované položky se ukládají jako soubory na váš iCloud Drive a jsou chráněné stejně jako jeho ostatní obsah. Vypnutím synchronizace se kopie tohoto Macu odtud odstraní; ostatní Macy si ponechají, co už dostaly.",
+        historyCaption: "Ukládá zkopírovaný text, abyste ho mohli později znovu použít, na tomto Macu i na ostatních Macích. Historii můžete kdykoli vymazat.",
+        localNote: "Dokud je synchronizace zapnutá, ukládané položky se kopírují i na váš iCloud Drive. Příliš velké položky se ignorují.",
+        checking: "Kontroluje se iCloud Drive…",
+        noICloudDrive: "iCloud Drive je na tomto Macu vypnutý. Pro synchronizaci ho zapněte v Nastavení systému.",
+        otherAccount: "Synchronizace je pozastavená, protože iCloud je přihlášený k jinému Apple účtu, než se kterým byla zapnuta. Znovu se přihlaste k tomuto účtu, nebo synchronizaci vypněte a zapněte, aby se tato historie synchronizovala s novým účtem.",
+        unreachable: "Vorssaint se nemůže dostat ke své složce na iCloud Drivu. Pokud se macOS ptal, povolte přístup k iCloud Drivu.",
+        syncedFormat: "Naposledy synchronizováno v %@",
+        otherMacsFormat: "Další Macy: %d",
+        statusLabel: "Synchronizace přes iCloud",
+        statusSyncedFormat: "Synchronizováno %@",
+        statusJustNow: "Synchronizováno právě teď",
+        statusSyncing: "Synchronizuje se…",
+        statusChecking: "Kontroluje se…",
+        statusNoICloudDrive: "iCloud Drive je vypnutý",
+        statusOtherAccount: "Pozastaveno: jiný Apple účet",
+        statusUnreachable: "iCloud Drive není dostupný",
+        statusHelp: "Synchronizuje pár sekund po každé změně na tomto Macu, když dorazí kopie z jiného Macu, a alespoň jednou za minutu; iCloud Drive přidává vlastní zpoždění. Kliknutím synchronizujete hned."
     )
 
     static let de = ClipboardSyncStrings(
